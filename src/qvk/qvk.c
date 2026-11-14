@@ -298,25 +298,29 @@ qvk_init(const char *preferred_device_name, int preferred_device_id, int window,
     QVK_LOAD(vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR);
     VkResult res = qvkGetPhysicalDeviceCooperativeMatrixPropertiesKHR(qvk.physical_device, &cnt, 0);
     qvk.coopmat_supported = 0;
+    qvk.coopmat_shape_cnt = 0;
     if(res == VK_SUCCESS && cnt > 0)
     {
       VkCooperativeMatrixPropertiesKHR *p = alloca(sizeof(*p)*cnt);
       memset(p, 0, sizeof(*p)*cnt);
       for(int k=0;k<cnt;k++) p[k].sType = VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR;
       VkResult res = qvkGetPhysicalDeviceCooperativeMatrixPropertiesKHR(qvk.physical_device, &cnt, p);
-      if(res == VK_SUCCESS) for(int i=0;i<cnt&&qvk.coopmat_supported==0;i++)
+      if(res == VK_SUCCESS) for(int i=0;i<cnt;i++)
       {
+        if(p[i].AType      != VK_COMPONENT_TYPE_FLOAT16_KHR ||
+           p[i].BType      != VK_COMPONENT_TYPE_FLOAT16_KHR ||
+           p[i].CType      != VK_COMPONENT_TYPE_FLOAT16_KHR ||
+           p[i].ResultType != VK_COMPONENT_TYPE_FLOAT16_KHR ||
+           p[i].scope      != VK_SCOPE_SUBGROUP_KHR ||
+           qvk_has_coopmat(p[i].MSize, p[i].NSize, p[i].KSize) ||
+           qvk.coopmat_shape_cnt >= LENGTH(qvk.coopmat_shape)) continue;
         dt_log(s_log_qvk, "found support for cooperative matrices %dx%dx%d", p[i].MSize, p[i].NSize, p[i].KSize);
-        if(p[i].MSize == 16 &&
-           p[i].NSize == 16 &&
-           p[i].KSize == 16 &&
-           p[i].AType == VK_COMPONENT_TYPE_FLOAT16_KHR &&
-           p[i].BType == VK_COMPONENT_TYPE_FLOAT16_KHR &&
-           p[i].CType == VK_COMPONENT_TYPE_FLOAT16_KHR)
-          qvk.coopmat_supported = 1;
+        qvk.coopmat_shape[qvk.coopmat_shape_cnt][0] = p[i].MSize;
+        qvk.coopmat_shape[qvk.coopmat_shape_cnt][1] = p[i].NSize;
+        qvk.coopmat_shape[qvk.coopmat_shape_cnt][2] = p[i].KSize;
+        qvk.coopmat_shape_cnt++;
       }
-      if(!qvk.coopmat_supported)
-        dt_log(s_log_qvk, "disabling cooperative matrices because 16x16x16 is not supported");
+      qvk.coopmat_supported = qvk_has_coopmat(16, 16, 16);
     }
   }
 
@@ -449,7 +453,7 @@ qvk_init(const char *preferred_device_name, int preferred_device_id, int window,
   };
   qvk.df_layouts = (VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR) {
     .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_UNIFIED_IMAGE_LAYOUTS_FEATURES_KHR,
-    .pNext = qvk.coopmat_supported ? &qvk.df_coopmat : qvk.df_coopmat.pNext,
+    .pNext = qvk.coopmat_shape_cnt ? &qvk.df_coopmat : qvk.df_coopmat.pNext,
     .unifiedImageLayouts = VK_TRUE,
     .unifiedImageLayoutsVideo = VK_TRUE,
   };
@@ -472,7 +476,7 @@ qvk_init(const char *preferred_device_name, int preferred_device_id, int window,
   dt_log(s_log_qvk, "picked device %d: %s", picked_device, qvk.device_name);
   dt_log(s_log_qvk, "  raytracing    : %s", qvk.raytracing_supported    ? "yes" : "no");
   dt_log(s_log_qvk, "  float atomics : %s", qvk.float_atomics_supported ? "yes" : "no");
-  dt_log(s_log_qvk, "  coop matrices : %s", qvk.coopmat_supported       ? "yes" : "no");
+  dt_log(s_log_qvk, "  coop matrices : %s", qvk.coopmat_shape_cnt       ? "yes" : "no");
   dt_log(s_log_qvk, "  video decode  : %s", qvk.video_supported         ? "yes" : "no");
 
   int len = 0;
@@ -492,7 +496,7 @@ qvk_init(const char *preferred_device_name, int preferred_device_id, int window,
     qvk.dev_extension[len++] = VK_KHR_RAY_QUERY_EXTENSION_NAME;
   }
   if(qvk.float_atomics_supported) qvk.dev_extension[len++] = VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME;
-  if(qvk.coopmat_supported) qvk.dev_extension[len++] = VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME;
+  if(qvk.coopmat_shape_cnt) qvk.dev_extension[len++] = VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME;
   if(qvk.subgroup_size_control_supported) qvk.dev_extension[len++] = VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME;
 #ifdef QVK_ENABLE_VALIDATION
   qvk.dev_extension[len++] = VK_EXT_DEBUG_MARKER_EXTENSION_NAME;
