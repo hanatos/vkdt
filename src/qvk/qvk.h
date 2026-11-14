@@ -150,6 +150,8 @@ typedef struct qvk_t
   int                         raytracing_supported;
   int                         float_atomics_supported;
   int                         coopmat_supported;
+  uint32_t                    coopmat_shape[8][3];        // f16 cooperative matrix shapes: m, n, k
+  int                         coopmat_shape_cnt;
   int                         subgroup_size_control_supported;
   int                         shader64bit_indexing_supported;
   int                         unified_image_layouts_supported;
@@ -180,6 +182,14 @@ qvk_t;
 #ifndef VKDT_DSO_BUILD
 VKDT_API extern qvk_t qvk;
 #endif
+
+static inline int
+qvk_has_coopmat(uint32_t m, uint32_t n, uint32_t k)
+{
+  for(int i=0;i<qvk.coopmat_shape_cnt;i++)
+    if(qvk.coopmat_shape[i][0] == m && qvk.coopmat_shape[i][1] == n && qvk.coopmat_shape[i][2] == k) return 1;
+  return 0;
+}
 
 #ifdef QVK_ENABLE_VALIDATION
 #define _VK_EXTENSION_LIST \
