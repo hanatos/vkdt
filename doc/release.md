@@ -113,6 +113,7 @@ graph internals:
 * centralise colour matrices, shared between cpu/gpu
 
 smaller:
+* read-only mode (`vkdt --read-only-mode`)
 * module ui supports tabs now (see OpenDRT and filmsim)
 * pipewire instead of alsa
 * screencast mode: show input keys/mouse buttons as overlay
