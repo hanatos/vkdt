@@ -1488,59 +1488,42 @@ darkroom_gamepad(GLFWwindow *window, GLFWgamepadstate *last, GLFWgamepadstate *c
   if(dt_menu_gamepad(&darkroom_menu, hk_darkroom, hk_darkroom_cnt, last, curr)) return;
   if((dragkeys.latched || !dt_gui_input_blocked()) && dt_dragkey_gamepad(&dragkeys, last, curr)) return;
 #define PRESSED(A) curr->buttons[A] && !last->buttons[A]
-  if(PRESSED(GLFW_GAMEPAD_BUTTON_A))
+  if(dt_radial_menu_dr_active(&vkdt.wstate.radial_menu_dr))
   {
-    if(dt_radial_menu_dr_active(&vkdt.wstate.radial_menu_dr))
+    if(PRESSED(GLFW_GAMEPAD_BUTTON_A))
       dt_radial_menu_dr_close(&vkdt.wstate.radial_menu_dr);
-  }
-  else if(PRESSED(GLFW_GAMEPAD_BUTTON_B))
-  {
-    if(dt_radial_menu_dr_active(&vkdt.wstate.radial_menu_dr))
+    else if(PRESSED(GLFW_GAMEPAD_BUTTON_B))
       dt_radial_menu_dr_reset(&vkdt.wstate.radial_menu_dr);
-    else
-      dt_view_switch(s_view_lighttable);
+    else if(PRESSED(GLFW_GAMEPAD_BUTTON_X))
+      dt_radial_menu_dr_abort(&vkdt.wstate.radial_menu_dr);
+    return;
   }
+
+  if(PRESSED(GLFW_GAMEPAD_BUTTON_B))
+    dt_view_switch(s_view_lighttable);
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT))
-  {
     dt_gui_dr_next();
-  }
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_DPAD_LEFT))
-  {
     dt_gui_dr_prev();
-  }
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_DPAD_UP))
-  {
     dt_gui_dr_play();
-  }
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_DPAD_DOWN))
-  {
     dt_gui_dr_rewind();
-  }
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_X))
-  {
     dt_gui_dr_advance_downvote();
-  }
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_Y))
-  {
     dt_gui_dr_advance_upvote();
-  }
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_LEFT_THUMB)) // left stick pressed
-  {
     dt_image_reset_zoom(&vkdt.wstate.img_widget);
-  }
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_RIGHT_THUMB)) // right stick pressed
   {
     vkdt.wstate.color_assessment ^= 1;
     dt_image_reset_zoom(&vkdt.wstate.img_widget);
   }
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER))
-  {
     dt_gui_toggle_fullscreen_view();
-  }
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_LEFT_BUMPER))
-  {
     dt_radial_menu_dr_open(&vkdt.wstate.radial_menu_dr, 0);
-  }
 
   dt_node_t *out_main = dt_graph_get_display(&vkdt.graph_dev, dt_token("main"));
   if(out_main)

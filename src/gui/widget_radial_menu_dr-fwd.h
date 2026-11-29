@@ -16,6 +16,8 @@ typedef struct dt_radial_menu_dr_t
   int modid;
   int parid;
 
+  float prev_val;
+
   // dynamic main menu
   int  mcnt;
   char mtxt[20][50];

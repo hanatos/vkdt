@@ -86,11 +86,15 @@ dt_radial_menu_dr(
           m->state = s_radial_menu_dr_widget;
           m->modid = m->mmodid[sel];
           m->parid = m->mparid[sel];
+          const dt_ui_param_t *param = vkdt.graph_dev.module[m->modid].so->param[m->parid];
+          memcpy(&m->prev_val, vkdt.graph_dev.module[m->modid].param + param->offset, sizeof(float));
           dt_gamepadhelp_push();
           dt_gamepadhelp_clear();
           dt_gamepadhelp_set(dt_gamepadhelp_ps, "toggle this help");
-          dt_gamepadhelp_set(dt_gamepadhelp_analog_stick_R, "x: modify value, y: fast");
+          dt_gamepadhelp_set(dt_gamepadhelp_analog_stick_L, "modify value");
+          dt_gamepadhelp_set(dt_gamepadhelp_R1, "hold to fine tune");
           dt_gamepadhelp_set(dt_gamepadhelp_button_circle, "reset value");
+          dt_gamepadhelp_set(dt_gamepadhelp_button_square, "abort edit");
           dt_gamepadhelp_set(dt_gamepadhelp_button_cross, "accept value");
         }
       }
@@ -100,11 +104,44 @@ dt_radial_menu_dr(
 
   if(m->state == s_radial_menu_dr_widget)
   { // radial menu widget active:
+    const int finetune = nk_input_is_key_pressed(&vkdt.ctx.input, NK_KEY_SHIFT) ||
+      gamepad.buttons[GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER];
+    const float sensitivity = vkdt.wstate.delta_time * dt_rc_get_float(&vkdt.rc, "gui/joystick_sensitivity", 1.0f);
+    float ax[2] = { gamepad.axes[GLFW_GAMEPAD_AXIS_LEFT_X], gamepad.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]};
+#define SMOOTH(X) copysignf(MAX(0.0f, fabsf(X) - 0.05f), X)
+    if(finetune) ax[0] *= NK_PROPERTY_FINE_SCALE;
+    ax[0] = 10.0f*sensitivity*SMOOTH(ax[0]);
+#undef SMOOTH
     if(dt_radial_widget(&vkdt.ctx, m->modid, m->parid,
-        m->mouse ? 0 : gamepad.axes+GLFW_GAMEPAD_AXIS_RIGHT_X,
-        m->mouse ? 0 : gamepad.axes+GLFW_GAMEPAD_AXIS_RIGHT_Y))
+        m->mouse ? 0 : ax,
+        m->mouse ? 0 : ax+1))
       dt_radial_menu_dr_close(m);
   }
+}
+
+// reset to what it was when the edit started and close
+static inline void
+dt_radial_menu_dr_abort(dt_radial_menu_dr_t *m)
+{
+  m->selected = m->left = -1;
+  if(m->state == s_radial_menu_dr_widget)
+  { // reset parameters
+    const double throttle = 2.0; // min delay for same param in history, in seconds
+    const int num = 0; // can't do multi-dimensional values now
+    const dt_ui_param_t *param = vkdt.graph_dev.module[m->modid].so->param[m->parid];
+    const dt_token_t widget = param->widget.type;
+    if(widget != dt_token("slider")) return;
+    float *val = (float*)(vkdt.graph_dev.module[m->modid].param + param->offset) + num;
+    float oldval = val[0];
+    dt_graph_run_t flags = s_graph_run_none;
+    memcpy(vkdt.graph_dev.module[m->modid].param + param->offset, &m->prev_val, sizeof(float));
+    if(vkdt.graph_dev.module[m->modid].so->check_params)
+      flags = vkdt.graph_dev.module[m->modid].so->check_params(vkdt.graph_dev.module+m->modid, m->parid, num, &oldval);
+    vkdt.graph_dev.runflags = s_graph_run_record_cmd_buf | flags;
+    vkdt.graph_dev.active_module = m->modid;
+    dt_graph_history_append(&vkdt.graph_dev, m->modid, m->parid, throttle);
+  }
+  dt_radial_menu_dr_close(m);
 }
 
 // reset widget and close
