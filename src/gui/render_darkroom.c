@@ -956,9 +956,10 @@ void render_darkroom()
 
 static void darkroom_menu_action(const char *action)
 {
-  if(dt_menu_exec_combo(action)) return;
+  if(dt_menu_exec_combo(action)) return dt_menu_set_depth(&darkroom_menu, 0);
   if(!strncmp(action, "dragkey:", 8))
   {
+    dt_menu_set_depth(&darkroom_menu, 0);
     if(dt_dragkey_parse_and_activate(&dragkeys, action))
       dt_gui_notification("cannot activate dragkey: %s", action + 8);
     else
@@ -967,6 +968,7 @@ static void darkroom_menu_action(const char *action)
   }
   if(!strncmp(action, "dragkey2d:", 10))
   {
+    dt_menu_set_depth(&darkroom_menu, 0);
     if(dt_dragkey_parse_and_activate_2d(&dragkeys, action))
       dt_gui_notification("cannot activate dragkey: %s", action + 10);
     else
@@ -975,6 +977,7 @@ static void darkroom_menu_action(const char *action)
   }
   if(!strncmp(action, "dragkey_named:", 14))
   {
+    dt_menu_set_depth(&darkroom_menu, 0);
     if(dt_dragkey_activate_named(&dragkeys, action + 14))
       dt_gui_notification("cannot activate dragkey: %s", action + 14);
     else
@@ -984,17 +987,20 @@ static void darkroom_menu_action(const char *action)
   size_t len = strlen(action);
   if(len > 4 && !strcmp(action + len - 4, ".pst"))
   {
+    dt_menu_set_depth(&darkroom_menu, 0);
     uint32_t err = render_darkroom_apply_preset(action);
     if(err) dt_gui_notification("preset failed at line %u", err);
   }
   else if(!strncmp(action, "activate:", 9))
   {
+    dt_menu_set_depth(&darkroom_menu, 0);
     dt_token_t mod, inst;
     if(!dt_menu_parse_activate(action, &mod, &inst))
       dt_darkroom_activate_module(dt_module_get(&vkdt.graph_dev, mod, inst));
   }
   else if(!strncmp(action, "widget:", 7))
   {
+    dt_menu_set_depth(&darkroom_menu, 0);
     dt_token_t mod, inst, param;
     if(!dt_menu_parse_widget(action, &mod, &inst, &param))
     {
@@ -1010,6 +1016,7 @@ static void darkroom_menu_action(const char *action)
   }
   else if(!strncmp(action, "callback:", 9))
   {
+    dt_menu_set_depth(&darkroom_menu, 0);
     dt_token_t mod, inst, param;
     if(!dt_menu_parse_callback_action(action, &mod, &inst, &param))
     {
@@ -1024,7 +1031,7 @@ static void darkroom_menu_action(const char *action)
       }
     }
   }
-  else
+  else // keep open for repeated activation
     dt_keyaccel_exec(action);
 }
 
