@@ -236,7 +236,9 @@ main()
     picked_rgb /= picked_rgb.g;
     rgb = cat16(rgb, picked_rgb, params.mul.rgb);
   } // regular white balancing
-  else rgb = cat16(rgb, vec3(1.0), params.mul.rgb);
+  else rgb = cat16(rgb, 1/params.mul.rgb, vec3(1.0));
+  // or just do classical multiplication with params.mul.rgb
+  // else rgb *= params.mul.rgb;
 
   if(params.clip_highlights > 0.0)
   {
@@ -254,7 +256,7 @@ main()
       picked_rgb /= picked_rgb.g;
       clip = cat16(clip, picked_rgb, params.mul.rgb);
     } // regular white balancing
-    else clip = cat16(clip, vec3(1.0), params.mul.rgb);
+    else clip = cat16(rgb, 1/params.mul.rgb, vec3(1.0));
     const float t = min(clip.r, min(clip.g, clip.b));
     rgb = min(rgb, vec3(t));
   } // end highlight clipping

@@ -34,11 +34,11 @@ target pairs is given by the `cnt` parameter.
 
 ## white balancing
 
-white balancing (using CAT16) will adjust rec2020 D65 white to the colour
-represented by the three white sliders. to input alternative source colours
-instead of D65, connect the `picked` input from an instance of a [colour picker
-module](../pick/readme.md), operating on the input to this colour module. the
-picked patch will be used as source colour and white balancing will be adjusted
+white balancing (using CAT16) will adjust the source white, represented as white 
+multipliers by the three white sliders, to rec2020 D65 white. to input alternative 
+destination colours instead of D65, connect the `picked` input from an instance of a 
+[colour picker module](../pick/readme.md), operating on the input to this colour module. 
+the picked patch will be used as source colour and white balancing will be adjusted
 such that it will match the destination colour defined by the sliders. in
 conjunction with skin tone presets (cf. `colour-monk-[0-9].pst`), this is
 useful to match skin rendition precisely in difficult lighting situations.
