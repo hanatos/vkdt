@@ -228,18 +228,10 @@ darkroom_keyboard(GLFWwindow *window, int key, int scancode, int action, int mod
     { // confirm active widget
       int modid = vkdt.wstate.active_widget_modid;
       int parid = vkdt.wstate.active_widget_parid;
-      if(vkdt.graph_dev.module[modid].name == dt_token("crop"))
-      { // crop: restore rotation+crop params saved at widget start, then commit
-        dt_module_set_param_float(vkdt.graph_dev.module+modid, dt_token("rotate"), vkdt.wstate.state[9]);
-        dt_module_set_param_float_n(vkdt.graph_dev.module+modid, dt_token("crop"), vkdt.wstate.state+10, 4);
-        widget_end();
-        dt_graph_history_append(&vkdt.graph_dev, modid, parid, 2.0);
-      }
-      else
-      { // generic: commit current state and end widget
-        dt_graph_history_append(&vkdt.graph_dev, modid, parid, 0.0);
-        widget_end();
-      }
+      // generic: commit current state and end widget
+      widget_end();
+      vkdt.graph_dev.runflags |= s_graph_run_all; // pretty gross, but we don't know any better (no oldval)
+      dt_graph_history_append(&vkdt.graph_dev, modid, parid, 0.0);
     }
     return;
   }
