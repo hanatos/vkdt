@@ -1,6 +1,7 @@
 #include "modules/api.h"
 #include "denox_nseg.h"
 #include "denox_gseg.h"
+#include "denox_iseg.h"
 #include "denox_aseg.h"
 
 #define NET_WD 384
@@ -25,14 +26,17 @@ get_model(dt_module_t *mod)
   int pid_arch  = dt_module_get_param(mod->so, dt_token("arch"));
   int par_arch  = dt_module_param_int(mod, pid_arch)[0];
   if(par_arch < s_arch_auto || par_arch >= s_arch_cnt) par_arch = s_arch_generic;
-  if(par_arch == s_arch_intel) par_arch = s_arch_generic; // currently unsupported, need a B580 denox compile!
   if(par_arch == s_arch_auto)
   {
     if     (qvk.vendorID == s_qvk_vendorid_nvidia) par_arch = s_arch_nvidia; // nvidia
     else if(qvk.vendorID == s_qvk_vendorid_amd)    par_arch = s_arch_amd;    // amd
+    else if(qvk.vendorID == s_qvk_vendorid_intel)  par_arch = s_arch_intel;  // intel
     else par_arch = s_arch_generic; // uhm, sorry.
   }
-  if(!qvk.coopmat_supported) par_arch = s_arch_generic;
+  // intel network: 8x16x16 coopmat, fixed subgroup sizes
+  if(par_arch == s_arch_intel && !(qvk_has_coopmat(8, 16, 16) && qvk.subgroup_size_control_supported))
+    par_arch = s_arch_generic;
+  if(par_arch != s_arch_intel && !qvk.coopmat_supported) par_arch = s_arch_generic;
   return par_arch;
 }
 
@@ -57,6 +61,7 @@ int read_source(dt_module_t *mod, void *mapped, dt_read_source_params_t *p)
   switch(arch)
   {
     case s_arch_generic: return denox_read_source_gseg(mod, mapped, p);
+    case s_arch_intel:   return denox_read_source_iseg(mod, mapped, p);
     case s_arch_amd:     return denox_read_source_aseg(mod, mapped, p);
     case s_arch_nvidia : return denox_read_source_nseg(mod, mapped, p);
     default: return 1;
@@ -90,6 +95,9 @@ void create_nodes(dt_graph_t *graph, dt_module_t *module)
     case s_arch_generic:
       denox_create_nodes_gseg(graph, module, input, "output", output, "input");
       for(int i=beg;i<graph->num_nodes;i++) graph->node[i].required_subgroup_size = 32;
+      break;
+    case s_arch_intel:
+      denox_create_nodes_iseg(graph, module, input, "output", output, "input");
       break;
     case s_arch_amd:
       denox_create_nodes_aseg(graph, module, input, "output", output, "input");

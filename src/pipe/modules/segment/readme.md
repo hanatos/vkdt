@@ -9,12 +9,15 @@ background when used with `subject`. use the mask as the `mask` input of a
 [blend module](../blend/readme.md), refined by a [guided filter](../guided/readme.md).
 the `segment-sky` preset shows how.
 
-the weights are read from `~/.config/vkdt/data/segment-nseg.dat`. only nvidia
-gpus are supported so far, without weights the mask is empty.
+the weights are read from `~/.config/vkdt/data/segment-*.dat`, one file per
+network: `nseg` for nvidia, `aseg` for amd, `iseg` for intel gpus with 8x16x16
+cooperative matrices and `gseg` for everything else, `arch` overrides the
+choice. without weights the mask is empty.
 you can [download the weights package here](https://codeberg.org/hanatos/vkdt-nn/releases).
 
 ## parameters
 
+* `arch` which network to run: auto picks by gpu vendor
 * `channel` what the mask selects
 * `invert` select everything else
 * `hard` blend from the soft mask to a hard one, shrunk to sit inside the

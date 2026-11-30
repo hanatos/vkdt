@@ -2,6 +2,7 @@
 #include "denox_nclk.h"
 #include "denox_aclk.h"
 #include "denox_gclk.h"
+#include "denox_iclk.h"
 
 #define NET_WD 512
 #define NET_HT 512
@@ -30,14 +31,17 @@ get_model(dt_module_t *mod)
   int pid_arch  = dt_module_get_param(mod->so, dt_token("arch"));
   int par_arch  = dt_module_param_int(mod, pid_arch)[0];
   if(par_arch < s_arch_auto || par_arch >= s_arch_cnt) par_arch = s_arch_generic;
-  if(par_arch == s_arch_intel) par_arch = s_arch_generic; // currently unsupported, need a B580 denox compile!
   if(par_arch == s_arch_auto)
   {
     if     (qvk.vendorID == s_qvk_vendorid_nvidia) par_arch = s_arch_nvidia; // nvidia
     else if(qvk.vendorID == s_qvk_vendorid_amd)    par_arch = s_arch_amd;    // amd
+    else if(qvk.vendorID == s_qvk_vendorid_intel)  par_arch = s_arch_intel;  // intel
     else par_arch = s_arch_generic; // uhm, sorry.
   }
-  if(!qvk.coopmat_supported) par_arch = s_arch_generic;
+  // intel network: 8x16x16 coopmat, fixed subgroup sizes
+  if(par_arch == s_arch_intel && !(qvk_has_coopmat(8, 16, 16) && qvk.subgroup_size_control_supported))
+    par_arch = s_arch_generic;
+  if(par_arch != s_arch_intel && !qvk.coopmat_supported) par_arch = s_arch_generic;
   return par_arch;
 }
 
@@ -48,6 +52,7 @@ int read_source(dt_module_t *mod, void *mapped, dt_read_source_params_t *p)
   switch(arch)
   {
     case s_arch_generic: return denox_read_source_gclk(mod, mapped, p);
+    case s_arch_intel:   return denox_read_source_iclk(mod, mapped, p);
     case s_arch_amd:     return denox_read_source_aclk(mod, mapped, p);
     case s_arch_nvidia : return denox_read_source_nclk(mod, mapped, p);
     default: return 1;
@@ -133,6 +138,9 @@ create_nodes_net(dt_graph_t *graph, dt_module_t *module, int prompt, int dst, co
     case s_arch_generic:
       denox_create_nodes_gclk(graph, module, prompt, "output", dst, c);
       for(int i=beg;i<graph->num_nodes;i++) graph->node[i].required_subgroup_size = 32;
+      break;
+    case s_arch_intel:
+      denox_create_nodes_iclk(graph, module, prompt, "output", dst, c);
       break;
     case s_arch_amd:
       denox_create_nodes_aclk(graph, module, prompt, "output", dst, c);
