@@ -8,7 +8,7 @@ the basic cascade of ui views is:
 file manager ⟷ lighttable ⟷ darkroom ⟷ graph editor
 
 you can usually walk the arrows by key accel (enter/escape) or gamepad
-(`x`/`o`). the way from darkroom to graph editor is special, because you will
+(`x,a`/`o,b`). the way from darkroom to graph editor is special, because you will
 not technically leave darkroom mode. the default hotkey from darkroom to
 graph editor is `ctrl-n`. more precisely:
 
@@ -23,7 +23,7 @@ graph editor is `ctrl-n`. more precisely:
 in general, you can export your work but don't have to save it.
 
 the processing history `.cfg` is saved when you exit darkroom mode or switch to
-the next image (backspace/space or L1/R1).
+the next image (backspace/space or dpad left/right).
 
 labels and ratings `vkdt.db` are saved when you switch folder or exit vkdt.
 
@@ -32,7 +32,7 @@ the graph editor view.
 
 ## file manager
 
-[![file manager](files.jpg)](files.jpg)
+[![file manager](../../../img/screen-files.jpg)](../../../img/screen-files.jpg)
 
 this is a basic file manager which allows you to navigate to folders and
 to mount external drives and import images from them. import here means the
@@ -42,7 +42,7 @@ the data from SD/CF/whathaveyou card too.
 
 ## lighttable
 
-[![lighttable](lighttable.jpg)](lighttable.jpg)
+[![lighttable](../../../img/screen-lt.jpg)](../../../img/screen-lt.jpg)
 
 in this view you can look at a folder of images. you can do basic sorting and
 filtering (see widgets in the right panel). the images listed in one lighttable
@@ -54,34 +54,30 @@ you can copy/paste edit history between images and export a selection here.
 
 ## darkroom
 
-[![darkroom](darkroom.jpg)](darkroom.jpg)
-[![darkroom fullscreen](darkroom-fs.jpg)](darkroom-fs.jpg)
+[![darkroom](../../../img/screen-dr.jpg)](../../../img/screen-dr.jpg)
+[![darkroom fullscreen](../../../img/screen-dr-fs.jpg)](../../../img/screen-dr-fs.jpg)
 
 this view allows you to edit the image. it is focussed on changing parameters of
 the modules. there is a customisable *favourites* tab which allows you to access
 frequently required parameters quickly without searching the whole lot.
+right click a widget label usually opens a menu to manage favs for this parameter.
 
 press `tab` for a fullscreen mode that only shows the image (bottom), not the
 controls in the right panel. press `ctrl-h` (default hotkey) to show the edit
 history panel on the left which also allows you to roll back changes.
 
-the *pipeline config* tab lets you do limited changes to the graph
-configuration by adding or moving around modules.
+sliders accept a `shift` modifier, hold while dragging to fine tune the input.
 
 
 ## graph editor
 
-[![graph editor](node-editor.jpg)](node-editor.jpg)
+[![graph editor](../../../img/screen-nodes.jpg)](../../../img/screen-nodes.jpg)
 
-for complex editing graphs it is useful to view them in a more generous 2D
-layout. the graph editor offers most screen real estate to the node graph and,
-as a trade off, only shows small images in the right panel.
-this view does not provide means to change parameters of the module, it is
-only useful to create and visualise the graph structure.
-
-this is mostly useful for slightly more complex graphs:
-
-[![graph editor 2](node-editor2.jpg)](node-editor2.jpg)
+for complex editing graphs it is useful to view them in a 2D layout. the graph
+editor offers most screen real estate to the node graph and, as a trade off,
+only shows small images in the right panel. while you can change module
+parameters in the right panel, this view is mainly useful to create and
+visualise the graph structure.
 
 basic interaction with the graph:
 
