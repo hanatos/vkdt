@@ -140,6 +140,7 @@ dt_node_editor_context_menu(
           int modid = dt_module_add(&vkdt.graph_dev, vkdt.graph_dev.module[m].name, vkdt.graph_dev.module[m].inst+1);
           if(modid >= 0)
           {
+            vkdt.wstate.module_added = modid;
             dt_graph_history_module(&vkdt.graph_dev, modid);
             vkdt.graph_dev.module[modid].gui_x = vkdt.graph_dev.module[m].gui_x;
             vkdt.graph_dev.module[modid].gui_y = vkdt.graph_dev.module[m].gui_y + row_height * 10;

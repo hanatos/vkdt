@@ -1845,6 +1845,7 @@ render_darkroom_modals()
       if(ok == 1)
       {
         int new_modid = dt_module_add(&vkdt.graph_dev, dt_token(filename), dt_token(mod_inst));
+        if(new_modid >= 0) vkdt.wstate.module_added = new_modid;
         if(new_modid >= 0) dt_graph_history_module(&vkdt.graph_dev, new_modid);
       }
     }

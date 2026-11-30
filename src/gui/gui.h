@@ -101,6 +101,7 @@ typedef struct dt_gui_wstate_t
   int      nk_active_next;
   int      lod, lod_fine, lod_interact;
   uint32_t copied_imgid;        // imgid copied for copy/paste
+  int      module_added;        // id of a recently added module
   char    *module_names_buf;
   const char **module_names;
 

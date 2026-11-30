@@ -152,18 +152,19 @@ void render_nodes()
 
   const int disabled = vkdt.wstate.popup;
   struct nk_context *ctx = &vkdt.ctx;
-  int num_modules = vkdt.graph_dev.num_modules;
   render_darkroom_modals(); // comes first so we can add a module popup from the context menu
-  if(num_modules < vkdt.graph_dev.num_modules)
-  { // module has been added, move and select it. does not work if a module reclaims the slot of a previously deleted one. do we care?
-    if(vkdt.graph_dev.module[num_modules].gui_x == 0 &&
-       vkdt.graph_dev.module[num_modules].gui_y == 0)
+  if(vkdt.wstate.module_added >= 0)
+  { // module has been added, move and select it.
+    int modid = vkdt.wstate.module_added;
+    vkdt.wstate.module_added = -1;
+    if(vkdt.graph_dev.module[modid].gui_x == 0 &&
+       vkdt.graph_dev.module[modid].gui_y == 0)
     { // a preset might have added modules at specific position
-      vkdt.graph_dev.module[num_modules].gui_x = nodes.nedit.add_pos_x;
-      vkdt.graph_dev.module[num_modules].gui_y = nodes.nedit.add_pos_y;
+      vkdt.graph_dev.module[modid].gui_x = nodes.nedit.add_pos_x;
+      vkdt.graph_dev.module[modid].gui_y = nodes.nedit.add_pos_y;
     }
     dt_node_editor_clear_selection(&nodes.nedit);
-    dt_node_editor_select(&nodes.nedit, &vkdt.graph_dev, num_modules);
+    dt_node_editor_select(&nodes.nedit, &vkdt.graph_dev, modid);
   }
   struct nk_rect bounds = { vkdt.state.center_x, vkdt.state.center_y, vkdt.state.center_wd, vkdt.state.center_ht };
   nk_style_push_style_item(&vkdt.ctx, &vkdt.ctx.style.window.fixed_background, nk_style_item_color(vkdt.style.colour[NK_COLOR_DT_BACKGROUND]));
@@ -276,6 +277,7 @@ int nodes_enter()
   nodes.do_layout = 1; // maybe overwrite uninited node positions
   // make sure we process once:
   vkdt.graph_dev.runflags = s_graph_run_record_cmd_buf;
+  vkdt.wstate.module_added = -1;
   return 0;
 }
 
