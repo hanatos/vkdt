@@ -225,6 +225,7 @@ void modify_roi_out(
   {
     mod->connector[0].chan = dt_token("ssbo");
     dtype -= dt_lut_header_ssbo_f16;
+    mod->connector[0].roi.full_ht *= lut->header.channels;
   }
   if(dtype == dt_lut_header_ui8) mod->connector[0].format = dt_token("ui8");
   if(dtype == dt_lut_header_f16) mod->connector[0].format = dt_token("f16");
