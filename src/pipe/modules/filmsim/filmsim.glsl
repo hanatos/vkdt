@@ -17,6 +17,21 @@ const vec4 lambda_arr[11] = vec4[](
   vec4(780.0, 790.0, 800.0, 810.0)
 );
 
+float access_lut_lin(sampler2D coeff_img, vec2 p, float lambda)
+{
+  if(lambda < 380.0 || lambda > 780.0) return 0.0;
+  float ln = 81*(lambda - 380.0)/(780.0 - 380.0);
+  float f = fract(ln);
+  int l0 = clamp(int(ln),   0, 80);
+  int l1 = clamp(int(ln)+1, 0, 80);
+  int l0y = l0 / 9, l0x = l0 - l0y*9;
+  int l1y = l1 / 9, l1x = l1 - l1y*9;
+  vec2 tc0 = vec2((p + vec2(l0x,l0y))/9.0);
+  vec2 tc1 = vec2((p + vec2(l1x,l1y))/9.0);
+  return (1.0-f) * texture(coeff_img, tc0, 0).r
+       + (    f) * texture(coeff_img, tc1, 0).r;
+}
+
 #define SPECTRAL_DYE_LIGHT(RAW, DENS, DYE_R, DYE_G, DYE_B, FAC_R, FAC_G, FAC_B) \
   do { \
     RAW = vec3(0.0); \
@@ -36,21 +51,50 @@ const vec4 lambda_arr[11] = vec4[](
     } \
   } while(false)
 
-#define SPECTRAL_COEFF_LIGHT(RAW, COEFF, FAC_R, FAC_G, FAC_B, N) \
+#define SPECTRAL_COEFF_LIGHT(RAW, coeff_img, FAC_R, FAC_G, FAC_B, N) \
   do { \
     RAW = vec3(0.0); \
+    if(params.input_colour == 2) \
+    { \
+      vec3 xyz = matrix_rec2020_to_xyz * rgb; \
+      float b = dot(vec3(1),xyz);\
+      vec2 tc = xyz.xy/b;\
+      tri2quad(tc);\
+      tc.xy = tc.yx;\
+      [[unroll]] \
+      for(int i = 0; i < min(N, 10); i++) \
+      { \
+        vec4 val = b*vec4(\
+            access_lut_lin(coeff_img, tc, lambda_arr[i].x),\
+            access_lut_lin(coeff_img, tc, lambda_arr[i].y),\
+            access_lut_lin(coeff_img, tc, lambda_arr[i].z),\
+            access_lut_lin(coeff_img, tc, lambda_arr[i].w));\
+        RAW.r += dot(val, FAC_R[i]); \
+        RAW.g += dot(val, FAC_G[i]); \
+        RAW.b += dot(val, FAC_B[i]); \
+      } \
+      if ((N) > 10) \
+      { \
+        float val = b*access_lut_lin(coeff_img, tc, lambda_arr[10].x); \
+        RAW += vec3(val) * vec3(FAC_R[10].x, FAC_G[10].x, FAC_B[10].x); \
+      } \
+    } \
+    else \
+    { \
+    vec4 coeff = fetch_coeff(coeff_img, max(vec3(5e-4), params.input_colour == 0 ? matrix_rec2020_to_xyz * rgb : rgb));\
     [[unroll]] \
     for(int i = 0; i < min(N, 10); i++) \
     { \
-      vec4 val = sigmoid_eval(COEFF, lambda_arr[i]); \
+      vec4 val = sigmoid_eval(coeff, lambda_arr[i]); \
       RAW.r += dot(val, FAC_R[i]); \
       RAW.g += dot(val, FAC_G[i]); \
       RAW.b += dot(val, FAC_B[i]); \
     } \
     if ((N) > 10) \
     { \
-      float val = sigmoid_eval(COEFF, lambda_arr[10].x); \
+      float val = sigmoid_eval(coeff, lambda_arr[10].x); \
       RAW += vec3(val) * vec3(FAC_R[10].x, FAC_G[10].x, FAC_B[10].x); \
+    } \
     } \
   } while(false)
 
