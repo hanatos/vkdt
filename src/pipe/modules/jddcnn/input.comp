@@ -11,17 +11,30 @@ layout(std430, set = 1, binding = 1) buffer buf_t { float16_t v[]; } buf;
 layout(push_constant, std140) uniform push_t
 {
   int filters;
+  int pad;
 } push;
+
+// mirror about a row/col the cfa is symmetric to: any for bayer, x-trans block centres
+int mirror(int x, int n, int period)
+{
+  const int lo = (period-1)/2, hi = n-1 - (n-1-lo) % period;
+  if(x < 0)  x = 2*lo - x;
+  if(x >= n) x = 2*hi - x;
+  return clamp(x, 0, n-1);
+}
 
 void main()
 {
-  ivec2 ipos = ivec2(gl_GlobalInvocationID);
-  if(any(greaterThanEqual(ipos, textureSize(img_in, 0)))) return;
-
   // pixel unshuffle:
   const int b = 2;
-  float v = texelFetch(img_in, ipos, 0).r;
-  const int wd = (textureSize(img_in, 0).x+b-1)/b;
+  const ivec2 size = textureSize(img_in, 0);
+  const int wd = (size.x+b-1)/b + push.pad;
+  const int ht = (size.y+b-1)/b + push.pad;
+  ivec2 ipos = ivec2(gl_GlobalInvocationID);
+  if(any(greaterThanEqual(ipos, b*ivec2(wd, ht)))) return;
+  const int period = push.filters == 9 ? 3 : 1;
+  const ivec2 tpos = ivec2(mirror(ipos.x - push.pad, size.x, period), mirror(ipos.y - push.pad, size.y, period));
+  float v = texelFetch(img_in, tpos, 0).r;
   const int cn = push.filters == 9 ? 16 : 4;
   ivec2 pos = ipos - (ipos/b)*b;
   int c = (pos.y*b+pos.x);
@@ -30,8 +43,8 @@ void main()
     buf.v[idx] = float16_t(pu_transfer_function(v));
   else
   { // annotate cfa channels for xtrans using one-hot encoding
-    bool blue_top = ((ipos.x/3 + ipos.y/3) & 1) > 0;
-    ivec2 pos = ipos - (ipos/3)*3;
+    bool blue_top = ((tpos.x/3 + tpos.y/3) & 1) > 0;
+    ivec2 pos = tpos - (tpos/3)*3;
     if(((pos.x + pos.y) & 1) == 0)
     {
       buf.v[idx+1*4] = float16_t(0);

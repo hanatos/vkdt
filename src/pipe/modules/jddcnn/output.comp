@@ -11,6 +11,7 @@ layout(set = 1, binding = 1) uniform writeonly image2D img_out;
 layout(push_constant, std140) uniform push_t
 {
   int filters;
+  int pad;
 } push;
 
 void main()
@@ -19,10 +20,11 @@ void main()
   if(any(greaterThanEqual(ipos, imageSize(img_out)))) return;
 
   const int b = 2;
-  const int wd = (imageSize(img_out).x+b-1)/b;
+  const int wd = (imageSize(img_out).x+b-1)/b + push.pad;
   const int cn = b*b*3;
-  const int si = (ipos.y % b)*b + (ipos.x % b);
-  const int idx = cn*(wd * (ipos.y/b) + (ipos.x/b)) + si;
+  const ivec2 pos = ipos + push.pad;
+  const int si = (pos.y % b)*b + (pos.x % b);
+  const int idx = cn*(wd * (pos.y/b) + (pos.x/b)) + si;
   vec4 col = vec4(
       pu_transfer_function_inv(buf.v[idx+    0]),
       pu_transfer_function_inv(buf.v[idx+  b*b]),
