@@ -1089,6 +1089,7 @@ void render_darkroom_init()
 void darkroom_focus_lost()
 {
   dt_dragkeys_cancel(&dragkeys);
+  dt_gui_set_lod(vkdt.wstate.lod_fine); // in case a dspy drag was interrupted
 }
 
 void render_darkroom_cleanup()

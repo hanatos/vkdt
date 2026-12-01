@@ -2048,6 +2048,13 @@ dt_gui_darkroom_dspy_mouse_button(GLFWwindow* window, int button, int action, in
     struct nk_rect b = vkdt.wstate.active_dspy_bound;
     if(action == 0 || NK_INBOX(x,y,b.x,b.y,b.w,b.h))
     {
+      // use the interaction lod while dragging on the dspy
+      if(action)
+      {
+        if(button == 0 && NK_INBOX(x,y,b.x,b.y,b.w,b.h))
+          dt_gui_set_lod(vkdt.wstate.lod_interact);
+      }
+      else dt_gui_set_lod(vkdt.wstate.lod_fine);
       static double last_button_click = 0.0;
       double dt = glfwGetTime() - last_button_click;
       if(action)
