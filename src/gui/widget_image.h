@@ -461,7 +461,9 @@ dt_image(
   { // make sure we align pixels accurately. avoids jittered display for not-quite-accurate correspondence
     // of image pixels to multiple screen pixels. the cost is jittering image display size lower/right.
     subimg.x = (int)subimg.x; subimg.y = (int)subimg.y;
-    subimg.w = (int)(subimg.w+0.5f); subimg.h = (int)(subimg.h+0.5f);
+    subimg.w = (int)(subimg.w + 1); subimg.h = (int)(subimg.h + 1);
+    disp.x = ((int)(disp.x / ns))*ns;
+    disp.y = ((int)(disp.y / ns))*ns;
     disp.x = MAX((int)w->win_x, (int)disp.x); disp.y = MAX((int)w->win_y, (int)disp.y);
     disp.w = (int)(ns * subimg.w); disp.h = (int)(ns * subimg.h);
   }

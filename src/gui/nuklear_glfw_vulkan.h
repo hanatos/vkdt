@@ -199,15 +199,15 @@ nk_glfw3_create_sampler()
     .magFilter = VK_FILTER_LINEAR,
     .minFilter = VK_FILTER_LINEAR,
     .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
-    .addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT,
-    .addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
-    .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+    .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
+    .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
+    .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
     .mipLodBias = .0f,
     .compareEnable = VK_FALSE,
     .compareOp = VK_COMPARE_OP_ALWAYS,
     .minLod = 0.0f,
     .maxLod = 10.0f,
-    .borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK,
+    .borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK,
   };
   return vkCreateSampler(glfw.logical_device, &sampler_info, NULL, &glfw.sampler);
 }
