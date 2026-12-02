@@ -263,6 +263,9 @@ float bsdf_eval(uint m, vec3 wi, vec3 du, vec3 dv, vec3 n, vec3 wo, vec3 param)
 }
 
 // importance sample the blackman harris pixel filter.
+// radial part: f(r) = 0.35875 - 0.48829*cos(2*pi*(1.5+r)/3) + 0.14128*cos(4*pi*(1.5+r)/3) - 0.01168*cos(6*pi*(1.5+r)/3)
+// cdf is for p = r * f(r), i.e. including the jacobian to 2d disk. this uses an analytical approximation to the
+// inverse cdf for sampling.
 // has 1.5px radius support
 vec2 filter_bh_sample(vec2 rand)
 {
