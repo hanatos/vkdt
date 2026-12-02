@@ -59,7 +59,9 @@ get_model(dt_module_t *mod)
     // 0x13b5 - arm
     // 0x5143 - qualcomm
   }
-  if(!qvk.coopmat_supported) par_arch = 1;
+  // intel networks: 8x16x16 coopmat, fixed subgroup sizes
+  if(par_arch == 3 && !(qvk_has_coopmat(8, 16, 16) && qvk.subgroup_size_control_supported)) par_arch = 1;
+  if(par_arch != 3 && !qvk.coopmat_supported) par_arch = 1;
   if(par_arch == 1 && !xtr && !par_vari) return s_arch_gbyc;
   if(par_arch == 1 && !xtr &&  par_vari) return s_arch_gbyn;
   if(par_arch == 1 &&  xtr && !par_vari) return s_arch_gxtc;
@@ -193,14 +195,17 @@ void create_nodes(dt_graph_t *graph, dt_module_t *module)
   }
 
   const dt_roi_t input_roi = module->connector[0].roi;
+  // mirrored border of one coarsest u-net cell, the network's edges fall outside the image
+  const int pad = 32;
+  const int wd2 = (input_roi.wd+1)/2*2 + 2*pad, ht2 = (input_roi.ht+1)/2*2 + 2*pad; // whole 2x2 blocks
   dt_roi_t input_ssbo_roi = input_roi;
-  if(img_param->filters == 9)
-    input_ssbo_roi.ht *= 4;
+  input_ssbo_roi.wd = wd2;
+  input_ssbo_roi.ht = img_param->filters == 9 ? 4*ht2 : ht2;
 
   // take care of bayer re-swizzling to HWC with C=block*block, apply pu:
-  const int pc[] = { img_param->filters };
+  const int pc[] = { img_param->filters, pad };
   const int input = dt_node_add(
-      graph, module, "jddcnn", "input", input_roi.wd, input_roi.ht, 1, sizeof(pc), pc, 2,
+      graph, module, "jddcnn", "input", wd2, ht2, 1, sizeof(pc), pc, 2,
       "input",  "read",  "rgba", "*",   dt_no_roi,
       "output", "write", "ssbo", "f16", &input_ssbo_roi);
 
@@ -215,37 +220,37 @@ void create_nodes(dt_graph_t *graph, dt_module_t *module)
   {
     case s_arch_gbyc:
     case s_arch_gbyn:
-      denox_create_nodes_gbyrc(graph, module, (input_roi.ht+1)/2, (input_roi.wd+1)/2, input, "output", output, "input");
+      denox_create_nodes_gbyrc(graph, module, ht2/2, wd2/2, input, "output", output, "input");
       for(int i=beg;i<graph->num_nodes;i++) graph->node[i].required_subgroup_size = 32;
       break;
     case s_arch_ibyc:
     case s_arch_ibyn:
-      denox_create_nodes_ibyrc(graph, module, (input_roi.ht+1)/2, (input_roi.wd+1)/2, input, "output", output, "input");
+      denox_create_nodes_ibyrc(graph, module, ht2/2, wd2/2, input, "output", output, "input");
       break;
     case s_arch_abyc:
     case s_arch_abyn:
-      denox_create_nodes_abyrc(graph, module, (input_roi.ht+1)/2, (input_roi.wd+1)/2, input, "output", output, "input");
+      denox_create_nodes_abyrc(graph, module, ht2/2, wd2/2, input, "output", output, "input");
       break;
     case s_arch_nbyc:
     case s_arch_nbyn:
-      denox_create_nodes_nbyrc(graph, module, (input_roi.ht+1)/2, (input_roi.wd+1)/2, input, "output", output, "input");
+      denox_create_nodes_nbyrc(graph, module, ht2/2, wd2/2, input, "output", output, "input");
       break;
     case s_arch_gxtc:
     case s_arch_gxtn:
-      denox_create_nodes_gxtrc(graph, module, (input_roi.ht+1)/2, (input_roi.wd+1)/2, input, "output", output, "input");
+      denox_create_nodes_gxtrc(graph, module, ht2/2, wd2/2, input, "output", output, "input");
       for(int i=beg;i<graph->num_nodes;i++) graph->node[i].required_subgroup_size = 32;
       break;
     case s_arch_ixtc:
     case s_arch_ixtn:
-      denox_create_nodes_ixtrc(graph, module, (input_roi.ht+1)/2, (input_roi.wd+1)/2, input, "output", output, "input");
+      denox_create_nodes_ixtrc(graph, module, ht2/2, wd2/2, input, "output", output, "input");
       break;
     case s_arch_axtc:
     case s_arch_axtn:
-      denox_create_nodes_axtrc(graph, module, (input_roi.ht+1)/2, (input_roi.wd+1)/2, input, "output", output, "input");
+      denox_create_nodes_axtrc(graph, module, ht2/2, wd2/2, input, "output", output, "input");
       break;
     case s_arch_nxtc:
     case s_arch_nxtn:
-      denox_create_nodes_nxtrc(graph, module, (input_roi.ht+1)/2, (input_roi.wd+1)/2, input, "output", output, "input");
+      denox_create_nodes_nxtrc(graph, module, ht2/2, wd2/2, input, "output", output, "input");
       break;
     default: return dt_connector_bypass(graph, module, 0, 1);
   }
