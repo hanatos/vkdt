@@ -18,12 +18,15 @@ use the mask as the `mask` input of a [blend module](../blend/readme.md),
 refined by a [guided filter](../guided/readme.md). the `select-exposure` preset
 shows how.
 
-the weights are read from `~/.config/vkdt/data/select-nclk.dat`. only nvidia
-gpus are supported so far, without weights the mask is empty.
+the weights are read from `~/.config/vkdt/data/select-*.dat`, one file per
+network: `nclk` for nvidia, `aclk` for amd, `iclk` for intel gpus with 8x16x16
+cooperative matrices and `gclk` for everything else, `arch` overrides the
+choice. without weights the mask is empty.
 you can [download the weights package here](https://codeberg.org/hanatos/vkdt-nn/releases).
 
 ## parameters
 
+* `arch` which network to run: auto picks by gpu vendor
 * `click` the number of clicks, followed by x, y and 1 (add) or 0 (remove) for
   each click, in coordinates of the input image
 * `box` x0 y0 x1 y1 of a box around the object in coordinates of the input image,
