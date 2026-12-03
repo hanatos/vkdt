@@ -86,34 +86,67 @@ texture(
   for(int k=0;k<2;k++) out[k] += (    u)*(    v)*half_to_float(c[k + 2*(wd*dy+dx)]);
 }
 
+static inline int
+clut_nanchor(int nbands)
+{
+  return (nbands * 2) / 3;
+}
+
+static inline void
+clut_chroma(const double *tc, const int idx, const int nbands,
+    const uint16_t *tex, const int wd, const int ht, double *out)
+{
+  int band = (nbands == 3) ? 2*idx : idx;
+  double tc2[2] = { (tc[0]+band)/nbands, tc[1] };
+  return texture(tc2, tex, wd, ht, out);
+}
+
+static inline float
+clut_luminance(const double *tc, const int idx, const int n, const int nbands,
+    const uint16_t *tex, const int wd, const int ht)
+{
+  double out[2];
+  if(nbands == 3)
+  {
+    double tc2[2] = { (tc[0]+1.0)/3.0, tc[1] };
+    texture(tc2, tex, wd, ht, out);
+    return out[idx];
+  }
+  double tc2[2] = { (tc[0]+n+idx/2.0)/nbands, tc[1] };
+  texture(tc2, tex, wd, ht, out);
+  return (idx % 2 == 0) ? out[0] : out[1];
+}
+
 void
 process_clut(
     const dt_lut_header_t *clut_header,
     const uint16_t        *clut,
     const float           *rgb,  // camera rgb
     float                 *out,  // rec2020 rgb
-    float                  T)    // colour temperature between 2856(A) and 6504(D65)
+    float                  T)    // normalised 0-1 meaning 2000--15000K
 {
-  // convert colour temperature T to
-  // temperature normalised between 0 and 1 to blend between two illuminants in profile
-  // T between 2856 and 6504
-  // TODO: also try the dng spec inverse linear interpolation
-  // double temp = (1.0/T - 1.0/2856.0)/(1.0/6504.0-1.0/2856.0);
-  double temp = 1.0f - CLAMP(tanf(asinhf(46.3407f+T))+(-0.0287128f*cosf(0.000798585f*(714.855f-T)))+0.942275f, 0.0f, 1.0f);
-  double b = rgb[0]+rgb[1]+rgb[2];
+  float b = rgb[0]+rgb[1]+rgb[2];
   double tc[] = {rgb[0]/b, rgb[2]/b};
   tri2quad(tc, tc+1);
-  tc[0] /= 3.0;
-  double rbrb[4], L2[2];
-  texture(tc, clut, clut_header->wd, clut_header->ht, rbrb);
-  tc[0] += 1.0/3.0;
-  texture(tc, clut, clut_header->wd, clut_header->ht, L2);
-  tc[0] += 1.0/3.0;
-  texture(tc, clut, clut_header->wd, clut_header->ht, rbrb+2);
-  double L = mix(L2[0], L2[1], temp);
+  const int wd = clut_header->wd, ht = clut_header->ht;
+  const int nbands = wd / ht;
+  const int n = clut_nanchor(nbands);
+
+  float bp = CLAMP(T, 0.0f, 1.0f) * (n-1.0f);
+  int k0 = (int)bp;
+  int k1 = MIN(k0+1, n-1);
+  float frac = bp - k0;
+
+  double rb0[2], rb1[2];
+  clut_chroma(tc, k0, nbands, clut, wd, ht, rb0);
+  clut_chroma(tc, k1, nbands, clut, wd, ht, rb1);
   double rb[2] = {
-    mix(rbrb[0], rbrb[2], temp),
-    mix(rbrb[1], rbrb[3], temp)};
+    mix(rb0[0], rb1[0], frac),
+    mix(rb0[1], rb1[1], frac),
+  };
+  double L = mix(
+      clut_luminance(tc, k0, n, nbands, clut, wd, ht),
+      clut_luminance(tc, k1, n, nbands, clut, wd, ht), frac);
   out[0] =  rb[0]            * L * b;
   out[1] = (1.0-rb[0]-rb[1]) * L * b;
   out[2] =  rb[1]            * L * b;
@@ -378,6 +411,12 @@ int main(int argc, char *argv[])
   snprintf(lut_name, sizeof(lut_name), "%s.lut", model);
   const double *illuminant = cie_d65;
   double T  = 6504.0;
+  { // convert to normalised [0,1] temperature:
+    const double T_lo = 2000.0, T_hi = 15000.0;
+    const double m_lo = 1e6/T_hi, m_hi = 1e6/T_lo;
+    const double m = 1e6/CLAMP(T, T_lo, T_hi);
+    T = CLAMP((m - m_lo)/(m_hi - m_lo), 0.0, 1.0);
+  }
   // double illbb[CIE2_SAMPLES];
   // if(temp0 > 0) init_blackbody(illbb, temp0); // XXX TODO: init from blackbody
   // XXX parse!
