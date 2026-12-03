@@ -56,7 +56,7 @@ int main(int argc, char *argv[])
   // default to sRGB if nothing given on cmdline
   // maybe sane defaults per output module would be interesting
   param.output[0].colour_primaries = parse_prim("sRGB");
-  param.output[0].colour_trc = parse_prim("sRGB");
+  param.output[0].colour_trc = parse_trc("sRGB");
   const char *gpu_name = 0;
   int gpu_id = -1;
   for(int i=0;i<argc;i++)
