@@ -28,8 +28,8 @@ float access_lut_lin(sampler2D coeff_img, vec2 p, float lambda)
   int l1y = l1 / 9, l1x = l1 - l1y*9;
   vec2 tc0 = vec2((p + vec2(l0x,l0y))/9.0);
   vec2 tc1 = vec2((p + vec2(l1x,l1y))/9.0);
-  return (1.0-f) * texture(coeff_img, tc0, 0).r
-       + (    f) * texture(coeff_img, tc1, 0).r;
+  return (1.0-f) * texture(coeff_img, tc0).r
+       + (    f) * texture(coeff_img, tc1).r;
 }
 
 #define SPECTRAL_DYE_LIGHT(RAW, DENS, DYE_R, DYE_G, DYE_B, FAC_R, FAC_G, FAC_B) \
