@@ -222,7 +222,7 @@ block) and print paper options (second block).
 * `scne ill` colour temperature (K) of the light the scene was shot under, for correcting an unbalanced capture back to neutral. 0 is no correction; below 4000K it is modelled as a blackbody, at or above 4000K as CIE daylight.
 * `tint` green/purple tint of the scene illuminant, imagine this as a gel in front of the stage light. used to reach off-cct axis colours.
 * `film ill` colour temperature (K) to expose the film under instead of its own reference, for simulating a mismatched film/light combo (independent of `scne ill`). 0 is no effect (shot under the stock's own reference); below 4000K it is modelled as a blackbody, at or above 4000K as CIE daylight.
-* `input` colour space of the input. either bt2020 (after a colour module) or straight camera rgb (after denoise or crop). wire either the spectral upsampling table for bt2020 or a table specifically created for the spectral sensitivity functions of your camera to the spectra connector.
+* `input` colour space of the input. either bt2020 (after a colour module) or straight camera rgb (after denoise or crop). you can also wire spektrafilm upsampling tables as andrea writes them. wire either the spectral upsampling table for bt2020 or a table specifically created for the spectral sensitivity functions of your camera to the spectra connector.
 
 ## licence
 
@@ -257,3 +257,43 @@ changes for efficiency (for instance the grain model was swapped out), as well
 as ui and parameters (e.g. scale of enlarger filters). if you find gross
 differences between spektrafilm and vkdt please let us know, this is probably
 not intentional.
+
+### spectral upsampling tables
+
+by default, vkdt uses a generic, extra smooth upsampling table based on
+a sigmoidal function space. this is very fast to precompute during the build
+process and fast to evaluate during run time. it upsamples from bt2020, i.e.
+after the device input transform.
+
+it is possible to [upsample straight from camera rgb instead](../../../../doc/howto/colour-spec/readme.md).
+
+the `extra/input` parameter can be set to pick the original spektrafilm
+upsampling tables too. these require more texel fetches run-time but can be
+precomputed to match specific measured spectrum shapes (skin or foliage). if
+you want to use such a table, convert your own from `.npy` of various sources
+and swizzle them to a texture that is suitable for hardware bilinear
+interpolation:
+
+```
+import numpy as np
+import struct
+
+data = np.load('athanor2026beta2_1_reflectance_xy_tc.npy')
+
+rows = []
+for r in range(0,9):
+  cols = []
+  for c in range(0,9):
+    cols.append(data[:,:,9*r+c])
+  rows.append(cols)
+
+# converted to 192*9 x 192*9 image:
+blk = np.block(rows)
+
+with open("athanor.lut", "wb") as lutfile:
+  # magic number 1234, version 2, 1 channel, 0: dt_lut_header_f16, wd, ht
+  header = struct.pack('<IHBBII', 1234, 2, 1, 0, 192*9, 192*9)
+  lutfile.write(header)
+  blk.astype(np.float16).tofile(lutfile)
+```
+the filename above is [from this project](https://github.com/alchemy-color/athanor/tree/main/tables). the script assumes shape (192,192,81).
