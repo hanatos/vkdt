@@ -819,6 +819,18 @@ void render_darkroom()
         nk_tab_property(int, ctx, "#", 1, &vkdt.wstate.lod_interact, 16, 1, 1);
         nk_label(ctx, "dynamic LOD", NK_TEXT_LEFT);
         vkdt.wstate.lod_interact = MAX(vkdt.wstate.lod_fine, vkdt.wstate.lod_interact); // enfore dynamic is coarser/equal
+
+        dt_tooltip("keep the inputs of the module being edited, so its edits only process it and what follows.\n"
+            "faster on slow gpus and large images, costs memory for these inputs.");
+        nk_bool cache_edits = vkdt.graph_dev.cache_edits;
+        nk_checkbox_label(ctx, "", &cache_edits);
+        nk_label(ctx, "cache edits", NK_TEXT_LEFT);
+        if(cache_edits != vkdt.graph_dev.cache_edits)
+        {
+          vkdt.graph_dev.cache_edits = cache_edits;
+          dt_rc_set_int(&vkdt.rc, "gui/cache_edits", cache_edits);
+          vkdt.graph_dev.runflags = s_graph_run_all; // drop or set up the kept inputs
+        }
         nk_tree_pop(ctx);
       }
 
@@ -1312,6 +1324,7 @@ darkroom_enter()
   vkdt.graph_dev.dspy = &vkdt.dspy;
   vkdt.graph_dev.dspy_acquire = &dt_graph_display_acquire_for_processing;
   vkdt.graph_dev.gui_attached = 1;
+  vkdt.graph_dev.cache_edits = dt_rc_get_int(&vkdt.rc, "gui/cache_edits", 1);
   vkdt.graph_dev.gui_colour[0] = vkdt.style.colour[NK_COLOR_DT_ACCENT].r/255.0f;
   vkdt.graph_dev.gui_colour[1] = vkdt.style.colour[NK_COLOR_DT_ACCENT].g/255.0f;
   vkdt.graph_dev.gui_colour[2] = vkdt.style.colour[NK_COLOR_DT_ACCENT].b/255.0f;
