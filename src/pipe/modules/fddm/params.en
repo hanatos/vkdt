@@ -1,0 +1,4 @@
+chroma:colour bandwidth
+cline:colour line correction
+lumadn:luminance denoising
+coldn:colour denoising
