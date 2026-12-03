@@ -290,7 +290,7 @@ for r in range(0,9):
 # converted to 192*9 x 192*9 image:
 blk = np.block(rows)
 
-with open("dreggn.lut", "wb") as lutfile:
+with open("athanor.lut", "wb") as lutfile:
   # magic number 1234, version 2, 1 channel, 0: dt_lut_header_f16, wd, ht
   header = struct.pack('<IHBBII', 1234, 2, 1, 0, 192*9, 192*9)
   lutfile.write(header)
