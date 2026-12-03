@@ -58,7 +58,18 @@ typedef struct dt_graph_memory_request_t
 }
 dt_graph_memory_request_t;
 
+typedef struct dt_graph_released_t
+{ // vulkan objects the runs submitted until value may still use
+  VkImage        image;
+  VkImageView    view;
+  VkBuffer       buffer;
+  VkDeviceMemory mem;
+  uint64_t       value;
+}
+dt_graph_released_t;
+
 #define DT_GRAPH_MAX_MEMORY_ARENAS (VK_MAX_MEMORY_TYPES * 5)
+#define DT_GRAPH_CACHE_MAX 16
 
 // the graph is stored as list of modules and list of nodes.
 // these have connectors with detailed buffer information which
@@ -170,6 +181,22 @@ typedef struct dt_graph_t
 #ifdef DEBUG_MARKERS
   dt_stringpool_t       debug_markers; // store string names of vk objects here
 #endif
+
+  int                   cache_edits;   // edits rerun only the modules whose params changed and what reads from them
+  int                   cache_valid;   // the kept outputs hold the result of the last full run
+  int                   cache_frame;   // frame of the last full run
+  uint8_t              *cache_param;   // params of the modules as last run
+  uint32_t              cache_param_size;
+  int                   cache_mod[DT_GRAPH_CACHE_MAX]; // modules the outputs are kept for, to keep again after a rebuild
+  int                   cache_mod_cnt;
+  int                   cache_cnt;     // outputs kept in images of their own, which the producers write in full runs
+  dt_cid_t              cache_cid[DT_GRAPH_CACHE_MAX];
+  dt_connector_image_t  cache_orig[DT_GRAPH_CACHE_MAX];  // their aliased images
+  dt_vkmem_t            cache_vkmem[DT_GRAPH_CACHE_MAX];  // their place in cache_memory
+  dt_graph_memory_t     cache_memory;  // backs the kept images
+  int                   cache_dirty;   // bit per double buffer frame: descriptor sets and buffer addresses to rewrite
+  int                   cache_released_cnt; // two sets of kept objects and two memories in flight fit
+  dt_graph_released_t   cache_released[2*DT_GRAPH_CACHE_MAX+2];
 }
 dt_graph_t;
 
