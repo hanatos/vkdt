@@ -14,14 +14,14 @@ patterns. for full colour denoising, please use the [`oidn`](../oidn/readme.md) 
 image by piratenpanda (pixls.us), CC-BY-SA
 
 the weights are read from `~/.config/vkdt/data/jddcnn-*.dat` for a couple of network variants.
-you can [download the weights package here](https://codeberg.org/hanatos/vkdt-nn/releases/download/0.0.1/weights.tar.xz).
+you can [download the weights package here](https://codeberg.org/hanatos/vkdt-nn/releases/latest)
 
 in the pipeline it replaces denoising and demosaicing. the input is scene
 referred mosaic data. that is, the input should be *after* the `denoise` module
 (but be sure to leave the denoising strength at 0). this way, the black borders
 will be cropped and the data will be rescaled to the correct range.
 
-as a sidenote, [working with neural networks is pretty exciting](https://youtu.be/4h-wVe9a6rQ?t=116).
+as a sidenote, [working with neural networks is pretty exciting](https://youtu.be/gV5OAfKhe34?t=68).
 
 ## parameters
 
