@@ -561,7 +561,7 @@ render_darkroom_widget(int modid, int parid, int is_fav_menu)
       // double-click resets to default (like other sliders)
       if(!vkdt.wstate.dragkey_latched &&
          nk_input_is_mouse_click_in_rect(&ctx->input, NK_BUTTON_DOUBLE, warea))
-      { val[0] = def[0]; val[1] = def[1]; val[2] = def[2]; val[3] = def[3]; change = 1;
+      { val[0] = def[0]; val[1] = def[1]; val[2] = def[2]; change = 1;
         if(already_active) widget_end(); }
       // right-click contextual menu (shared macro)
       CONTEXTMENU(warea)
