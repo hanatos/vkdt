@@ -60,6 +60,9 @@
 #define FDDM_TAB_NLP 15 // same for L, S - 1 and D on the colour pyramid, scales 1..FDDM_DN_NP
 #define FDDM_TAB_NS (FDDM_TAB_NLP + FDDM_DN_NP)
 #define FDDM_TAB_NT (FDDM_TAB_NS + FDDM_DN_NP)
-#define FDDM_TAB_N  (FDDM_TAB_NT + FDDM_DN_NP)
+// covariance of S - 1 and of D with L, before dividing by L
+#define FDDM_TAB_NCS (FDDM_TAB_NT + FDDM_DN_NP)
+#define FDDM_TAB_NCT (FDDM_TAB_NCS + FDDM_DN_NP)
+#define FDDM_TAB_N  (FDDM_TAB_NCT + FDDM_DN_NP)
 
 #endif

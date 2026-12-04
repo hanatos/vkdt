@@ -63,7 +63,7 @@ void main()
   vec2 g;
   [[unroll]] for(int c = 0; c < 2; c++)
   {
-    const float n2 = dot(dn_nc(img_tab, j, c == 1), vc) / (Lc*Lc);
+    const float n2 = dn_ncol(img_tab, j, c == 1, vc, c1);
     const float s2 = pilot ? m2[c+1] : max(m2[c+1] - n2, 0.0);
     const float lC = pilot ? DN_LAMBDA_C2 : DN_LAMBDA_C;
     const float gc = s2 / max(s2 + lC*lC * n2, 1e-20);

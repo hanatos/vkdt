@@ -44,6 +44,16 @@ vec3 dn_nc(sampler2D tab, int j, bool d)
   return texelFetch(tab, ivec2(6*((d ? FDDM_TAB_NT : FDDM_TAB_NS) + j-1), 0), 0).rgb;
 }
 
+// variance of the colour (S - 1 or D, which are ratios to L) at scale j around c, from the
+// photosite variance vc: the numerator's own, L's scaled by the ratio, and their covariance
+float dn_ncol(sampler2D tab, int j, bool d, vec3 vc, vec3 c)
+{
+  const float q = d ? c.z : c.y, Lc = max(c.x, 1e-4);
+  const vec3 ncl = texelFetch(tab, ivec2(6*((d ? FDDM_TAB_NCT : FDDM_TAB_NCS) + j-1), 0), 0).rgb;
+  const float n = dot(dn_nc(tab, j, d), vc) + q*q * dot(dn_nl(tab, j), vc) - 2.0*q * dot(ncl, vc);
+  return max(n, 0.0) / (Lc*Lc);
+}
+
 vec3 dn_ratios(vec2 sd)
 {
   const float r = sd.x + 1.0 + sd.y, b = sd.x + 1.0 - sd.y;

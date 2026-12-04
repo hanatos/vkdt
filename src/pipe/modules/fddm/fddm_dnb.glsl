@@ -7,10 +7,7 @@ layout(set = 1, binding = 1) uniform writeonly restrict image2D img_out;
 layout(set = 1, binding = 2) uniform writeonly restrict image2D img_half;
 layout(set = 1, binding = 3) uniform sampler2D img_tab;
 // the colour edge, as the factor in the exponent of its gaussian weight
-float dn_kc(vec3 nc, vec3 vc, float Lc)
-{
-  return 0.5 * 1.442695 / max(DN_EDGE_C*DN_EDGE_C * dot(nc, vc) / (Lc*Lc), 1e-12);
-}
+float dn_kc(float n2) { return 0.5 * 1.442695 / max(DN_EDGE_C*DN_EDGE_C * n2, 1e-12); }
 
 void main()
 {
@@ -20,10 +17,9 @@ void main()
   const vec3 c = texelFetch(img_in, p, 0).rgb;
   const float e = dn_edge(dn_nl(img_tab, push.j), c);
   const float k = 0.5 * 1.442695 / (e * e);
-  const float Lc = max(c.x, 1e-4);
   const vec3 vc = dn_var(c);
-  const float kS = dn_kc(dn_nc(img_tab, push.j, false), vc, Lc);
-  const float kD = dn_kc(dn_nc(img_tab, push.j, true),  vc, Lc);
+  const float kS = dn_kc(dn_ncol(img_tab, push.j, false, vc, c));
+  const float kD = dn_kc(dn_ncol(img_tab, push.j, true,  vc, c));
   vec3 acc = vec3(0.0);
   float wsum = 0.0;
   [[unroll]] for(int ky = -2; ky <= 2; ky++) [[unroll]] for(int kx = -2; kx <= 2; kx++)

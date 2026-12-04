@@ -25,7 +25,7 @@ shared float sX[36*NTAP];        // weights of L, S or T per phase and tap (firs
 shared float sW[NK];             // leak weights
 shared float sCp[NP][4][2][NL];  // pyramid kernel correlations aa, ab, ba, bb, per tap parity
 shared float sCf[3][NL];         // full resolution scale 1: aa, ab, bb
-shared vec3  sF[3][NP+1];        // pyramid L, S, T at scales 1..NP; full res L scale 1 in [0][NP]
+shared vec3  sF[5][NP+1];        // pyramid L, S, T, L + S, L + T at scales 1..NP; full res at [NP]
 // the 1d kernels: the full resolution blurs for scales 1 and 2 (b3 with holes 1 and 2), then the
 // pyramid's (a 2x2 box down to half resolution, then b3 with holes 2, 4, ...)
 #define NKER (KB + NP + 1)
@@ -219,14 +219,10 @@ void channel_weights(int tid, int ch)
     carrier_taps(a, d, z);
     float x[NK];
     [[unroll]] for(int k = 0; k < NK; k++) x[k] = z[k].x;
-    float v;
-    if(ch == 0) v = (d == ivec2(0) ? 1.0 : 0.0) - dot(offsets(x, wt), onehot(colour(a.x, a.y)));
-    else
-    {
-      const vec2 st = carriers_st(x, wt);
-      v = ch == 1 ? st.x : st.y;
-    }
-    sX[i] = v;
+    // L, S, T, then L + S and L + T for the covariances
+    const vec2 st = carriers_st(x, wt);
+    const float vl = (d == ivec2(0) ? 1.0 : 0.0) - dot(offs(st.x, st.y), onehot(colour(a.x, a.y)));
+    sX[i] = ch == 0 ? vl : ch == 1 ? st.x : ch == 2 ? st.y : vl + (ch == 3 ? st.x : st.y);
   }
 }
 
@@ -335,7 +331,7 @@ void main()
   {
     kernels(tid);
     leak_weights(tid);
-    for(int ch = 0; ch < 3; ch++) // L, S, T
+    for(int ch = 0; ch < 5; ch++) // L, S, T, L + S, L + T
     {
       barrier();
       channel_weights(tid, ch);
@@ -360,6 +356,11 @@ void main()
       imageStore(img_out, p + ivec2(6*(FDDM_TAB_NLP + j), 0), vec4(nl, 0));
       imageStore(img_out, p + ivec2(6*(FDDM_TAB_NS  + j), 0), vec4(ns, 0));
       imageStore(img_out, p + ivec2(6*(FDDM_TAB_NT  + j), 0), vec4(nt, 0));
+      // cov(S/2, L) = (var(L + S) - var(L) - var(S)) / 4, same for T
+      const vec3 cs = dn ? f * 0.25 * (sF[3][k] - sF[0][k] - sF[1][k]) : vec3(0.0);
+      const vec3 ct = dn ? f * 0.25 * (sF[4][k] - sF[0][k] - sF[2][k]) : vec3(0.0);
+      imageStore(img_out, p + ivec2(6*(FDDM_TAB_NCS + j), 0), vec4(cs, 0));
+      imageStore(img_out, p + ivec2(6*(FDDM_TAB_NCT + j), 0), vec4(ct, 0));
     }
   }
 }
