@@ -19,7 +19,13 @@
                             // images stay as they are
 #define DN_EDGE_C      5.0  // same for colour steps
 
-ivec2 dn_mirror(ivec2 q, ivec2 size) { q = abs(q); return min(q, 2*(size - 1) - q); }
+// mirror at the image edges. tiles at the edge of a small grid read further out than one reflection
+// brings back, so clamp what's left
+ivec2 dn_mirror(ivec2 q, ivec2 size)
+{
+  q = abs(q);
+  return clamp(min(q, 2*(size - 1) - q), ivec2(0), size - 1);
+}
 
 // noise of the separation, read from its tables. dot these with the photosite variance of each
 // colour to get the variance of L, S or D, at full resolution and on the colour pyramid at scale j
@@ -79,9 +85,11 @@ vec2 dn_unclip(vec3 c)
      all(greaterThan(m*m, 16.0*(params.noise.x + params.noise.y * m)))) return vec2(0.0);
   const vec3 rgb = params.wb.rgb *
     vec3(dn_unclip1(max(m.r, 0.0)), dn_unclip1(max(m.g, 0.0)), dn_unclip1(max(m.b, 0.0)));
-  const float L = dot(W, rgb), f = sqrt(params.noise.x) * dot(W, params.wb.rgb);
+  const float L = dot(W, rgb), f = sqrt(max(params.noise.x, 0.0)) * dot(W, params.wb.rgb);
   const vec2 rb = L > 1e-6 ? rgb.rb / L : vec2(1.0);
-  return smoothstep(0.0, f, L) * vec2(0.5*(rb.x + rb.y) - 1.0, 0.5*(rb.x - rb.y)) - c.yz;
+  // fade to grey below the read noise; a profile without read noise has no such band
+  const float fade = f > 0.0 ? smoothstep(0.0, f, L) : (L > 0.0 ? 1.0 : 0.0);
+  return fade * vec2(0.5*(rb.x + rb.y) - 1.0, 0.5*(rb.x - rb.y)) - c.yz;
 }
 
 // catmull-rom weights of the four taps around t
