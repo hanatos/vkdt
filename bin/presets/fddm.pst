@@ -1,0 +1,10 @@
+# swaps demosaic for frequency-domain demosaicing, with hotpx in front.
+# [the fddm module](../../../src/pipe/modules/fddm/readme.md).
+module:hotpx:01:130:250
+module:fddm:01:568:400
+connect:-1:-1:-1:denoise:01:input
+connect:i-raw:main:output:hotpx:01:input
+connect:hotpx:01:output:denoise:01:input
+connect:hilite:01:output:fddm:01:input
+connect:fddm:01:output:crop:01:input
+param:denoise:01:strength:0
