@@ -101,12 +101,13 @@ dt_check_device_allocation(uint64_t size, int heap_index)
   return VK_ERROR_OUT_OF_DEVICE_MEMORY;
 }
 
-// update descriptor sets
+// update descriptor sets of one double buffer frame, or of both
 static inline VkResult
 write_descriptor_sets(
     dt_graph_t     *graph,
     dt_node_t      *node,
-    dt_connector_t *c)
+    dt_connector_t *c,
+    int             only)  // frame to write, -1 for both
 {
   if(!node->dset[0]) return VK_SUCCESS; // node has no dset to write to
   if(dt_connector_owner(c))
@@ -115,15 +116,16 @@ write_descriptor_sets(
     { // storage buffer
       VkWriteDescriptorSet    img_dset[DT_GRAPH_MAX_FRAMES] = {{0}};
       VkDescriptorBufferInfo *buf_info = alloca(sizeof(VkDescriptorBufferInfo)*2*MAX(1,c->array_length));
-      int cur_buf = 0;
+      int cur_buf = 0, n = 0;
       for(int f=0;f<2;f++)
       {
-        img_dset[f].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        img_dset[f].dstSet          = node->dset[f];
-        img_dset[f].dstBinding      = c - node->connector;
-        img_dset[f].descriptorCount = MAX(c->array_length, 1);
-        img_dset[f].descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        img_dset[f].pBufferInfo     = buf_info + cur_buf;
+        if(only >= 0 && f != only) continue;
+        img_dset[n].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        img_dset[n].dstSet          = node->dset[f];
+        img_dset[n].dstBinding      = c - node->connector;
+        img_dset[n].descriptorCount = MAX(c->array_length, 1);
+        img_dset[n].descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        img_dset[n++].pBufferInfo   = buf_info + cur_buf;
         for(int k=0;k<MAX(1,c->array_length);k++)
         {
           dt_connector_image_t *img = dt_graph_connector_image(graph,
@@ -135,7 +137,7 @@ write_descriptor_sets(
           };
         }
       }
-      vkUpdateDescriptorSets(qvk.device, 2, img_dset, 0, NULL);
+      vkUpdateDescriptorSets(qvk.device, n, img_dset, 0, NULL);
     }
     else
     { // storage images
@@ -165,20 +167,22 @@ write_descriptor_sets(
           .descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
           .pImageInfo      = img_info,
         };
-        vkUpdateDescriptorSets(qvk.device, 1, &img_dset, 0, NULL);
+        if(only < 0 || only == graph->double_buffer)
+          vkUpdateDescriptorSets(qvk.device, 1, &img_dset, 0, NULL);
       }
       else
       {
         VkWriteDescriptorSet img_dset[DT_GRAPH_MAX_FRAMES] = {{0}};
-        int cur_img = 0;
+        int cur_img = 0, n = 0;
         for(int f=0;f<2;f++)
         {
-          img_dset[f].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-          img_dset[f].dstSet          = node->dset[f];
-          img_dset[f].dstBinding      = c - node->connector;
-          img_dset[f].descriptorCount = MAX(c->array_length, 1);
-          img_dset[f].descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-          img_dset[f].pImageInfo      = img_info + cur_img;
+          if(only >= 0 && f != only) continue;
+          img_dset[n].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+          img_dset[n].dstSet          = node->dset[f];
+          img_dset[n].dstBinding      = c - node->connector;
+          img_dset[n].descriptorCount = MAX(c->array_length, 1);
+          img_dset[n].descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+          img_dset[n++].pImageInfo    = img_info + cur_img;
           for(int k=0;k<MAX(1,c->array_length);k++)
           {
             dt_connector_image_t *img = dt_graph_connector_image(graph,
@@ -191,7 +195,7 @@ write_descriptor_sets(
             assert(img->image_view);
           }
         }
-        vkUpdateDescriptorSets(qvk.device, 2, img_dset, 0, NULL);
+        vkUpdateDescriptorSets(qvk.device, n, img_dset, 0, NULL);
       }
     }
   }
@@ -213,15 +217,16 @@ write_descriptor_sets(
     { // storage buffers
       VkWriteDescriptorSet    img_dset[DT_GRAPH_MAX_FRAMES] = {{0}};
       VkDescriptorBufferInfo *buf_info = alloca(sizeof(VkDescriptorBufferInfo)*2*MAX(1,c->array_length));
-      int cur_buf = 0;
+      int cur_buf = 0, n = 0;
       for(int f=0;f<2;f++)
       {
-        img_dset[f].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        img_dset[f].dstSet          = node->dset[f];
-        img_dset[f].dstBinding      = c - node->connector;
-        img_dset[f].descriptorCount = MAX(c->array_length, 1);
-        img_dset[f].descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        img_dset[f].pBufferInfo     = buf_info + cur_buf;
+        if(only >= 0 && f != only) continue;
+        img_dset[n].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        img_dset[n].dstSet          = node->dset[f];
+        img_dset[n].dstBinding      = c - node->connector;
+        img_dset[n].descriptorCount = MAX(c->array_length, 1);
+        img_dset[n].descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        img_dset[n++].pBufferInfo   = buf_info + cur_buf;
         for(int k=0;k<MAX(1,c->array_length);k++)
         {
           int frame = MIN(f, graph->node[owner.i].connector[owner.c].frames-1);
@@ -242,7 +247,7 @@ write_descriptor_sets(
           };
         }
       }
-      vkUpdateDescriptorSets(qvk.device, 2, img_dset, 0, NULL);
+      vkUpdateDescriptorSets(qvk.device, n, img_dset, 0, NULL);
     }
     else if(graph->node[owner.i].connector[owner.c].flags & s_conn_dynamic_array)
     { // dynamic arrays (don't cross wires)
@@ -273,21 +278,23 @@ write_descriptor_sets(
         .descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
         .pImageInfo      = img_info,
       };
-      vkUpdateDescriptorSets(qvk.device, 1, &img_dset, 0, NULL);
+      if(only < 0 || only == graph->double_buffer)
+        vkUpdateDescriptorSets(qvk.device, 1, &img_dset, 0, NULL);
     }
     else
     { // images
       VkWriteDescriptorSet    img_dset[DT_GRAPH_MAX_FRAMES] = {{0}};
       VkDescriptorImageInfo  *img_info = alloca(sizeof(VkDescriptorImageInfo) *2*MAX(1,c->array_length));
-      int cur_img = 0;
+      int cur_img = 0, n = 0;
       for(int f=0;f<2;f++)
       {
-        img_dset[f].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        img_dset[f].dstSet          = node->dset[f];
-        img_dset[f].dstBinding      = c - node->connector;
-        img_dset[f].descriptorCount = MAX(c->array_length, 1);
-        img_dset[f].descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        img_dset[f].pImageInfo      = img_info + cur_img;
+        if(only >= 0 && f != only) continue;
+        img_dset[n].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        img_dset[n].dstSet          = node->dset[f];
+        img_dset[n].dstBinding      = c - node->connector;
+        img_dset[n].descriptorCount = MAX(c->array_length, 1);
+        img_dset[n].descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        img_dset[n++].pImageInfo    = img_info + cur_img;
         for(int k=0;k<MAX(1,c->array_length);k++)
         {
           int frame = MIN(f, graph->node[owner.i].connector[owner.c].frames-1);
@@ -311,7 +318,7 @@ write_descriptor_sets(
           };
         }
       }
-      vkUpdateDescriptorSets(qvk.device, 2, img_dset, 0, NULL);
+      vkUpdateDescriptorSets(qvk.device, n, img_dset, 0, NULL);
     }
   }
   return VK_SUCCESS;
@@ -1284,6 +1291,35 @@ allocate_graph_memory(dt_graph_memory_t *memory)
   return VK_SUCCESS;
 }
 
+// write the device addresses of a node's storage buffers to the uniform block of one frame, or of both
+static inline void
+write_buffer_addresses(dt_graph_t *graph, int nid, uint64_t *map, int only) // frame to write, -1 for both
+{
+  for(int f=0;f<2;f++)
+  {
+    if(only >= 0 && f != only) continue;
+    int j = 0;
+    for(int cid=0;cid<graph->node[nid].num_connectors;cid++) // all connectors
+    { // don't support ssbo arrays
+      if(dt_connector_ssbo(graph->node[nid].connector+cid))
+      {
+        int dbuf = f;
+        if(dt_connector_input(graph->node[nid].connector+cid) &&
+            graph->node[nid].connector[cid].frames > 1 &&
+            graph->node[nid].connector[cid].flags & s_conn_feedback)
+            dbuf = 1-f;
+        dt_connector_image_t *img = dt_graph_connector_image(graph, nid, cid, 0, dbuf);
+        VkBufferDeviceAddressInfo address_info = {
+          .sType  = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO_KHR,
+          .buffer = img->buffer,
+        };
+        int idx = (f*graph->uniform_size + graph->node[nid].bref_offset)/sizeof(uint64_t) + j++;
+        map[idx] = vkGetBufferDeviceAddress(qvk.device, &address_info);
+      }
+    }
+  }
+}
+
 static inline VkResult
 dt_graph_run_nodes_allocate(
     dt_graph_t     *graph,
@@ -1514,14 +1550,14 @@ dt_graph_run_nodes_allocate(
       alloc_descriptor_sets(graph, graph->node+nid);
     if(*run & s_graph_run_alloc)
       for(int j=0;j<graph->node[nid].num_connectors;j++)
-        QVKR(write_descriptor_sets(graph, graph->node+nid, graph->node[nid].connector + j));
+        QVKR(write_descriptor_sets(graph, graph->node+nid, graph->node[nid].connector + j, -1));
     else for(int cid=0;cid<graph->node[nid].num_connectors;cid++)
     {
       dt_cid_t owner = dt_connector_find_owner(graph, (dt_cid_t){nid, cid});
       if(!dt_cid_unset(owner) &&
           (graph->node[owner.i].connector[owner.c].flags & s_conn_dynamic_array) &&
           recreate_descriptor_sets)
-        QVKR(write_descriptor_sets(graph, graph->node+nid, graph->node[nid].connector+cid));
+        QVKR(write_descriptor_sets(graph, graph->node+nid, graph->node[nid].connector+cid, -1));
     }
   }
 
@@ -1530,31 +1566,7 @@ dt_graph_run_nodes_allocate(
     uint64_t *map = 0;
     QVKR(vkMapMemory(qvk.device, graph->vkmem_uniform, 0, VK_WHOLE_SIZE, 0, (void**)&map));
     for(int i=0;i<cnt;i++)
-    {
-      const int nid = nodeid[i];
-      for(int f=0;f<2;f++)
-      { // write both uniform blocks
-        int j = 0;
-        for(int cid=0;cid<graph->node[nid].num_connectors;cid++) // all connectors
-        { // don't support ssbo arrays
-          if(dt_connector_ssbo(graph->node[nid].connector+cid))
-          {
-            int dbuf = f;
-            if(dt_connector_input(graph->node[nid].connector+cid) &&
-                graph->node[nid].connector[cid].frames > 1 &&
-                graph->node[nid].connector[cid].flags & s_conn_feedback)
-                dbuf = 1-f;
-            dt_connector_image_t *img = dt_graph_connector_image(graph, nid, cid, 0, dbuf);
-            VkBufferDeviceAddressInfo address_info = {
-              .sType  = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO_KHR,
-              .buffer = img->buffer,
-            };
-            int idx = (f*graph->uniform_size + graph->node[nid].bref_offset)/sizeof(uint64_t) + j++;
-            map[idx] = vkGetBufferDeviceAddress(qvk.device, &address_info);
-          }
-        }
-      }
-    }
+      write_buffer_addresses(graph, nodeid[i], map, -1);
     vkUnmapMemory(qvk.device, graph->vkmem_uniform);
   }
 
