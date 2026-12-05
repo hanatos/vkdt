@@ -1023,6 +1023,13 @@ static void darkroom_menu_action(const char *action)
       }
     }
   }
+  else if(!strncmp(action, "tag:", 4))
+  {
+    dt_menu_set_depth(&darkroom_menu, 0);
+    const char *tag = action + 4;
+    dt_db_add_to_collection(&vkdt.db, vkdt.db.current_imgid, tag);
+    dt_gui_read_tags();
+  }
   else // keep open for repeated activation
     dt_keyaccel_exec(action);
 }

@@ -1529,11 +1529,20 @@ void render_lighttable()
 
 static void lighttable_menu_action(const char *action)
 {
+  dt_menu_set_depth(&lighttable_menu, 0);
   size_t len = strlen(action);
   if(len > 4 && !strcmp(action + len - 4, ".pst"))
   {
     uint32_t err = dt_gui_lt_append_preset(action);
     if(!err) dt_gui_notification("appended preset %s", action);
+  }
+  else if(!strncmp(action, "tag:", 4))
+  {
+    const char *tag = action + 4;
+    const uint32_t *sel = dt_db_selection_get(&vkdt.db);
+    for(uint32_t i=0;i<vkdt.db.selection_cnt;i++)
+      dt_db_add_to_collection(&vkdt.db, sel[i], tag);
+    dt_gui_read_tags();
   }
 }
 

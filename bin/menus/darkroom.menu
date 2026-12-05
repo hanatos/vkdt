@@ -70,3 +70,5 @@ rotate r
   !rotate-90cw 1
   !rotate-180 2
   !rotate-90ccw 3
+tags t
+  *scan_tags

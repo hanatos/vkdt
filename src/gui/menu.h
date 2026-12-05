@@ -137,6 +137,7 @@ static int dt_menu_prov_keyaccel(dt_menu_entry_t *buf, int max, void *data);
 static int dt_menu_prov_modules(dt_menu_entry_t *buf, int max, void *data);
 static int dt_menu_prov_params(dt_menu_entry_t *buf, int max, void *data);
 static int dt_menu_prov_combo_opts(dt_menu_entry_t *buf, int max, void *data);
+static int dt_menu_prov_tags(dt_menu_entry_t *buf, int max, void *data);
 
 static inline void
 dt_menu_resolve_provider(dt_menu_entry_t *e, const char *name)
@@ -146,6 +147,7 @@ dt_menu_resolve_provider(dt_menu_entry_t *e, const char *name)
   if(!strcmp(name, "scan_presets"))       e->provider = dt_menu_prov_presets;
   else if(!strcmp(name, "scan_keyaccel")) e->provider = dt_menu_prov_keyaccel;
   else if(!strcmp(name, "scan_modules"))  e->provider = dt_menu_prov_modules;
+  else if(!strcmp(name, "scan_tags"))     e->provider = dt_menu_prov_tags;
   else dt_log(s_log_gui, "[menu] unknown provider '%s'", name);
 }
 
@@ -550,6 +552,11 @@ dt_menu_prov_keyaccel(dt_menu_entry_t *buf, int max, void *data)
   return cnt;
 }
 
+static inline void
+dt_menu_format_tag(char *buf, int bufsz, const char *tag)
+{
+  snprintf(buf, bufsz, "tag:%s", tag);
+}
 
 static inline void
 dt_menu_format_combo(char *buf, int bufsz,
@@ -624,6 +631,34 @@ dt_menu_prov_on_open_module(void *data)
 {
   vkdt.wstate.pending_modid = (int)(intptr_t)data;
 }
+
+static int // enumerate tags
+dt_menu_prov_tags(dt_menu_entry_t *buf, int max, void *data)
+{
+  (void)data;
+  int cnt = 0;
+  void *dirp = dt_res_opendir("tags", 0);
+  const char *basename = 0;
+  if(dirp)
+  {
+    while((basename = dt_res_next_basename(dirp, 0)))
+    {
+      if(basename[0] == '.') continue;
+      dt_menu_entry_init(buf + cnt);
+      dt_menu_format_tag(buf[cnt].action_buf, sizeof(buf[cnt].action_buf), basename);
+      buf[cnt].label = buf[cnt].action_buf+4;
+      buf[cnt].key = 0;
+      if(cnt > 0) buf[cnt - 1].next_sibling = cnt;
+      cnt++;
+    }
+    // XXX sort(ent_local, ent_local_cnt, sizeof(ent_local[0]), dt_filteredlist_compare, 0);
+    dt_res_closedir(dirp, 0);
+  }
+  dt_menu_assign_dynamic_keys(buf, cnt);
+  // dt_menu_assign_stable_keys(buf, cnt, &used); ?
+  return cnt;
+}
+
 
 // enumerate graph modules (same order as tweak-all view)
 static int

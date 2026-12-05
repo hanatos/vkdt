@@ -2,3 +2,5 @@
 gamepad:start
 presets p
   *scan_presets
+tags t
+  *scan_tags
