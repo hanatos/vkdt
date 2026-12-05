@@ -5,8 +5,8 @@ action items are labelled (a)..(i).
 
 ## release branch
 
-use semantic versioning and make a branch `release-1.0` to
-contain tags for point releases `1.0.0` and `0.0.1` etc.
+use semantic versioning and make a branch `release-2.0` to
+contain tags for point releases `2.0.0` and `2.0.1` etc.
 the `master` branch will carry on with new features and eventually become the
 next release branch.
 
@@ -20,7 +20,7 @@ this in the future: simply delete module directory
 will be exported by `make release`, except the rust part which will be downloaded
 during the build process (Cargo.lock takes care the version will be the same).
 
-rawspeed, mcraw, and quakespasm will only be deployed depending on build
+rawler, mcraw, and quakespasm will only be deployed depending on build
 settings in `bin/config.mk` when issuing `make release`.
 
 ## version.h
@@ -30,8 +30,8 @@ settings in `bin/config.mk` when issuing `make release`.
 to generate it for local testing purposes without pushing the tag
 to the public repository, (c)
 ```
-git tag -s '1.0.1' -m "this is release 1.0.1"
-git push dreggn 1.0.1
+git tag -s '2.0.0' -m "this is release 2.0.0"
+git push dreggn 2.0.0
 git fetch --all --tags
 ```
 
@@ -49,8 +49,8 @@ cat src/core/version.h
 
 ```
 cd /tmp
-tar xvJf vkdt-1.0.1.tar.xz
-cd vkdt-1.0.1/
+tar xvJf vkdt-2.0.0.tar.xz
+cd vkdt-2.0.0/
 make -j20
 DESTDIR=/tmp/testrel make install
 /tmp/testrel/usr/bin/vkdt
@@ -64,10 +64,10 @@ packages from github nightly ci.
 
 ## upload
 
-(g) push to public: `git push origin 1.0.1 release-1.0`
+(g) push to public: `git push origin 2.0.0 release-2.0`
 
 (h) sign the tarball:
-`gpg -u jo@dreggn.org --detach-sign vkdt-1.0.1.tar.xz`
+`gpg -u jo@dreggn.org --detach-sign vkdt-2.0.0.tar.xz`
 
 (i) github release announcement
 
@@ -143,5 +143,5 @@ will also only be pushed to this branch). the release branch will be used for
 bugfix/pointreleases.
 tag the master/development branch as such, so dev packages will be ordered correctly:
 ```
-git tag -s 1.0.99 -m "this is the beginning of the unreleased development branch which will become 1.1.0 eventually"
+git tag -s 2.0.99 -m "this is the beginning of the unreleased development branch which will become 2.1.0 eventually"
 ```
