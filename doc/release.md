@@ -78,64 +78,6 @@ packages from github nightly ci.
 
 ### current changelog
 
-new modules:
-* `oidn` open image denoise
-* `reinhard` tonemapper (phcreery)
-* `hdrmerge` extend dynamic range (phcreery)
-* `overlay` render text and latency data
-* `opendrt` full-featured display transform
-* `o-jxl` jpeg-xl write support (wfinster)
-* `select` neural network to select shapes by clicks (lennardwalter)
-* `segment` neural network to segment image into sky, subject, background, etc (lennardwalter)
-* `okgmtclp` experimental gamut clipping in oklab (phcreery)
-
-removed modules:
-* `resnet` gmic neural denoiser (weights out of sync with upstream)
-
-major features:
-* vulkan video decoding (runs 6k and higher frame rates)
-* `jddcnn` now for bayer and xtrans, with reconstruction for clean and noisy input
-* drag keys and chord menu (randalix)
-* revamped grade module with new colour wheel widget (randalix)
-* denox codegen cnn modules, much faster per-arch spirv
-* auto-growing thumbnail cache
-* support for a variety of input colour spaces (pana-v, aces, ..)
-* arm64 appimage, runs on adreno/android through droid deck
-
-graph internals:
-* large memory support (work around some 32-bit limits of bindings in spirv)
-* async compute support (niklasiivari)
-* bind ssbo as buffer address references too
-* `modify` type connectors
-* resizing/resampling both sharper and smoother whenever possible (instrumental for cnn training)
-* rewrote graph internals for buffer extent negotiations and allocation
-* remove geometry shaders (for metal compat)
-* centralise colour matrices, shared between cpu/gpu
-
-smaller:
-* read-only mode (`vkdt --read-only-mode`)
-* module ui supports tabs now (see OpenDRT and filmsim)
-* pipewire instead of alsa
-* screencast mode: show input keys/mouse buttons as overlay
-* better css for gallery exporter
-* low-lag present mode (phcreery)
-* game controller input streamlined
-* external resource tracking in the backend (colour luts, multiple input files, etc), use with o-copy export
-* `mkclut` with more data points for smoother wb interpolation (niklasiivari)
-* `filmcurv` agx colour mode (phcreery)
-* `filmcurv` luminance ratio colour mode (randalix)
-* `inpaint` allow horizontal or vertical inpainting (keep horizons straight)
-* `filmsim` expose halation radius
-* `filmsim` coupler diffusion radius exposed
-* `filmsim` like 2.5x faster (niklasiivari)
-* `filmsim` with preflash (niklasiivari)
-* `filmsim` with matrix-free input directly from camera rgb
-
-rendering:
-* geometry nodes `g-ocean` `g-wobble` `g-csolid`
-* use buffer address references for geo
-
-
 ## diverge branches
 
 on the master branch, delete the changelog (to be filled with new features which
