@@ -1582,7 +1582,6 @@ int lighttable_enter()
   g_scroll_offset = abs(g_scroll_offset);
   g_image_cursor = -1;
   if(vkdt.wstate.history_view)    dt_gui_dr_toggle_history();
-  if(vkdt.wstate.fullscreen_view) dt_gui_toggle_fullscreen_view();
   dt_gamepadhelp_set(dt_gamepadhelp_ps,              "toggle this help");
   dt_gamepadhelp_set(dt_gamepadhelp_button_circle,   "go to file browser");
   dt_gamepadhelp_set(dt_gamepadhelp_button_cross,    "enter darkroom");
