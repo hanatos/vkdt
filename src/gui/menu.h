@@ -632,6 +632,20 @@ dt_menu_prov_on_open_module(void *data)
   vkdt.wstate.pending_modid = (int)(intptr_t)data;
 }
 
+static int
+compare_menu_tags_createdate(const void *a, const void *b, void *arg)
+{
+  const dt_menu_entry_t *ma = a;
+  const dt_menu_entry_t *mb = b;
+  char cda[20] = {0}, cdb[20] = {0};
+  char fa[PATH_MAX], fb[PATH_MAX];
+  snprintf(fa, sizeof(fa), "%s/tags/%s", dt_pipe.homedir, ma->action_buf+4);
+  snprintf(fb, sizeof(fb), "%s/tags/%s", dt_pipe.homedir, mb->action_buf+4);
+  fs_createdate(fa, cda);
+  fs_createdate(fb, cdb);
+  return strcmp(cdb, cda);
+}
+
 static int // enumerate tags
 dt_menu_prov_tags(dt_menu_entry_t *buf, int max, void *data)
 {
@@ -651,11 +665,11 @@ dt_menu_prov_tags(dt_menu_entry_t *buf, int max, void *data)
       if(cnt > 0) buf[cnt - 1].next_sibling = cnt;
       cnt++;
     }
-    // XXX sort(ent_local, ent_local_cnt, sizeof(ent_local[0]), dt_filteredlist_compare, 0);
     dt_res_closedir(dirp, 0);
+    sort(buf, cnt, sizeof(buf[0]), &compare_menu_tags_createdate, 0);
+    for(int i=0;i<cnt;i++) buf[i].label = buf[i].action_buf+4; // fix pointers
   }
   dt_menu_assign_dynamic_keys(buf, cnt);
-  // dt_menu_assign_stable_keys(buf, cnt, &used); ?
   return cnt;
 }
 
