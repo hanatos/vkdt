@@ -1706,7 +1706,7 @@ static inline void render_darkroom_widgets(
   const struct nk_input *in = (vkdt.ctx.current->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
   if(in && nk_input_is_mouse_hovering_rect(in, bound) && 
       nk_input_has_mouse_click_in_button_rect(in, NK_BUTTON_LEFT, bound) &&
-      nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT))
+      nk_input_is_mouse_released(in, NK_BUTTON_LEFT))
   {
     if(!active)
     { // just opened, now this is the 'active module'.
