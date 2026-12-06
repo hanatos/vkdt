@@ -222,7 +222,7 @@ graph_wait_gpu(dt_graph_t *g, const char *caller)
   VkResult res = vkWaitSemaphores(qvk.device, &wait_info, UINT64_MAX);
   if(res != VK_SUCCESS)
   {
-    dt_log(s_log_pipe|s_log_err, "[%s] lost device while waiting for semaphores!", caller);
+    dt_log(s_log_pipe|s_log_err, "[%s] lost device while waiting for semaphores! timeline %lu extra %lu", caller, g->timeline_value, g->semaphore_extra_val);
     return res;
   }
 #ifdef __APPLE__
