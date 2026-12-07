@@ -1663,7 +1663,7 @@ static inline void render_darkroom_widgets(
     const struct nk_input *in = (ctx->current->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
     if(in && nk_input_is_mouse_hovering_rect(in, box) && 
         nk_input_has_mouse_click_in_button_rect(in, NK_BUTTON_LEFT, box) &&
-        nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT))
+        nk_input_is_mouse_released(in, NK_BUTTON_LEFT))
     {
       int bad = 0;
       for(int c=0;c<module->num_connectors;c++)
