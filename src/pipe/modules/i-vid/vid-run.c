@@ -171,9 +171,7 @@ decode_video_receive_frame_audio(
   if(res == AVERROR(EAGAIN)) res = 1;
   if(res == AVERROR(EINVAL)) res = 2;
   if(res == AVERROR_EOF)     res = 3;
-  
   if(!res) v->arb.wri = (v->arb.wri+1)%LENGTH(v->arb.frame);
-
   threads_mutex_unlock(&v->av_mutex);
   return res;
 }
@@ -380,13 +378,17 @@ decode_video_receive_frame(
   if(res == AVERROR_EOF)     { res = 3; goto out; }
   assert(res == 0);
 
-#if 0 // make sure pts_img is not lagging behind
+#if 1 // make sure pts_img is not lagging behind
   // generally we receive these frames in order from ffmpeg/vkdec
+  // but for 100fps 4k footage or more the decoding can lag behind a fair bit
+  // and what's worse jitter the frame times due to inline packet decoding.
+  // implementing the background thread should help here.
   double pts_our = graph->frame / v->fps;
   double time_base = av_q2d(v->video.av_stream->time_base);
   double pts_img = frame->pts * time_base;
+  // frame drops will introduce audio/video desync:
   if(pts_our > pts_img + time_base) { res = 1; goto out; }
-  fprintf(stderr, "timestamps %g %g\n", pts_our, pts_img); // perfect match
+  // fprintf(stderr, "timestamps %g %g\n", pts_our, pts_img); // perfect match when dropping frames
 #endif
 
   AVHWFramesContext *frames = (AVHWFramesContext *)v->video.av_ctx->hw_frames_ctx->data;
@@ -416,13 +418,9 @@ again:;
   }
 #endif
   int res = 0;
-  res = decode_video_receive_frame_audio(v, graph, node);
+  res = decode_video_receive_frame_audio(v, graph, node); // vid frame drops will leave lagging audio
   res = decode_video_receive_frame(v, graph, node);
-  if(res == 1)
-  { // need to wait for decoder (thread) to finalise a new frame for us!
-    // fprintf(stderr, "XXX requesting more packets! frame %d\n", graph->frame); // happens in bulk, causes stutter
-    goto again;
-  }
+  if(res == 1) goto again; // need to wait for decoder (thread) to finalise a new frame for us!
   if(res == 2) return 1; // error
   if(res == 3) return 1; // eof, last frame served already
   return 0;
