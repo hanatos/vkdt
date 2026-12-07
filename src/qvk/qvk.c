@@ -218,7 +218,7 @@ qvk_init(const char *preferred_device_name, int preferred_device_id, int window,
     VK_KHR_VIDEO_DECODE_H264_EXTENSION_NAME,
     VK_KHR_VIDEO_DECODE_H265_EXTENSION_NAME,
     VK_KHR_VIDEO_DECODE_AV1_EXTENSION_NAME,
-    // VK_KHR_INTERNALLY_SYNCHRONIZED_QUEUES_EXTENSION_NAME, // currently unused
+    // VK_KHR_INTERNALLY_SYNCHRONIZED_QUEUES_EXTENSION_NAME,
   };
   int vid_ext_supported[20] = {0};
   int picked_device = -1;
@@ -582,9 +582,7 @@ qvk_init(const char *preferred_device_name, int preferred_device_id, int window,
         .queueFamilyIndex = qvk.queue_family_vid_dec,
         .queueIndex = 0,
       };
-      vkGetDeviceQueue2(qvk.device, &qinfo,
-         //  qvk.queue_family_vid_dec, VK_DEVICE_QUEUE_CREATE_INTERNALLY_SYNCHRONIZED_BIT_KHR,
-          &qvk.queue[k].queue);
+      vkGetDeviceQueue2(qvk.device, &qinfo, &qvk.queue[k].queue);
       threads_mutex_init(&qvk.queue[k].mutex, 0);
       qvk.queue[k].family = qvk.queue_family_vid_dec;
       dt_log(s_log_qvk, "queue %d is slot %d idx %d/%*d family %d (video decode)", k, qvk.qid[k], qvk.queue[k].idx, 2, qvk.queue[k].num, qvk.queue_family_vid_dec);
