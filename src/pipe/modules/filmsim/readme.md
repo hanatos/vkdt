@@ -297,3 +297,14 @@ with open("athanor.lut", "wb") as lutfile:
   blk.astype(np.float16).tofile(lutfile)
 ```
 the filename above is [from this project](https://github.com/alchemy-color/athanor/tree/main/tables). the script assumes shape (192,192,81).
+
+be aware that there is interaction with the input device transform. for highly saturated colours that come out
+with coordinates outside the spectral locus, some upsampling luts react more gracefully than others:
+
+|sigmoids (default) | athanor lut | sigmoids direct from camera rgb |
+|-------------------|-------------|---------------------------------|
+
+<img style="width:31%" src="upsampling-sigmoids.jpg"/>
+<img style="width:31%" src="upsampling-athanor.jpg"/>
+<img style="width:31%;margin-right:0" src="upsampling-direct.jpg"/>
+
