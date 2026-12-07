@@ -20,35 +20,44 @@ dt_pw_t;
 
 static void on_process(void *data)
 {
-  dt_pw_t *snd = data;
-  struct pw_buffer *b = pw_stream_dequeue_buffer(snd->stream);
-  if(!b) return; // XXX ???
+  dt_snd_t *snd = data;
+  dt_pw_t *pw = snd->handle;
+  if(!pw->stream) return; // shutdown by other  thread
+  struct pw_buffer *b = pw_stream_dequeue_buffer(pw->stream);
+  if(!b) return;
   struct spa_buffer *buf = b->buffer;
-  if(!buf->datas[0].data) return; // ???
-  uint32_t stride = snd->stride;
+  if(!buf->datas[0].data) return;
+  uint32_t stride = pw->stride;
   uint32_t frame_cnt = buf->datas[0].maxsize / stride;
   if(b->requested) frame_cnt = MIN(b->requested, frame_cnt);
 
   // pass pointers for planar formats:
-  uint8_t **plane = alloca(sizeof(uint8_t*)*snd->channels);
+  uint8_t **plane = alloca(sizeof(uint8_t*)*pw->channels);
   plane[0] = buf->datas[0].data;
-  if(snd->planar) for(int i=1;i<snd->channels;i++)
+  if(pw->planar) for(int i=1;i<pw->channels;i++)
     plane[i] = buf->datas[i].data;
   uint32_t size = dt_view_snd_process(plane, frame_cnt * stride);
+  if(!size) return;
 
-  for(int i=0;i<(snd->planar ? snd->channels : 1);i++)
+  for(int i=0;i<(pw->planar ? pw->channels : 1);i++)
   {
     buf->datas[i].chunk->offset = 0;
     buf->datas[i].chunk->stride = stride;
     buf->datas[i].chunk->size   = size;
   }
-  pw_stream_queue_buffer(snd->stream, b);
+  pw_stream_queue_buffer(pw->stream, b);
 }
 
 static void
 task_snd_work(uint32_t item, void *data)
 {
-  dt_pw_t *snd = data;
+  dt_snd_t *snd = data;
+  dt_pw_t *pw = snd->handle;
+  if(!pw)
+  { // shut down already
+    threads_mutex_unlock(&snd->mutex);
+    return;
+  }
   const struct spa_pod *params[1];
   uint8_t buffer[1024];
   struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
@@ -57,10 +66,10 @@ task_snd_work(uint32_t item, void *data)
     .version = PW_VERSION_STREAM_EVENTS,
     .process = on_process,
   };
-  snd->loop = pw_main_loop_new(NULL);
+  pw->loop = pw_main_loop_new(NULL);
 
-  snd->stream = pw_stream_new_simple(
-      pw_main_loop_get_loop(snd->loop),
+  pw->stream = pw_stream_new_simple(
+      pw_main_loop_get_loop(pw->loop),
       "audio-src",
       pw_properties_new(
         PW_KEY_MEDIA_TYPE,     "Audio",
@@ -72,11 +81,11 @@ task_snd_work(uint32_t item, void *data)
 
   params[0] = spa_format_audio_raw_build(&b, SPA_PARAM_EnumFormat,
       &SPA_AUDIO_INFO_RAW_INIT(
-        .format   = snd->format, // like SPA_AUDIO_FORMAT_S16
-        .channels = snd->channels,
-        .rate     = snd->sample_rate));
+        .format   = pw->format, // like SPA_AUDIO_FORMAT_S16
+        .channels = pw->channels,
+        .rate     = pw->sample_rate));
 
-  pw_stream_connect(snd->stream,
+  pw_stream_connect(pw->stream,
       PW_DIRECTION_OUTPUT,
       PW_ID_ANY,
       PW_STREAM_FLAG_AUTOCONNECT |
@@ -84,13 +93,8 @@ task_snd_work(uint32_t item, void *data)
       PW_STREAM_FLAG_RT_PROCESS,
       params, 1);
 
-  pw_main_loop_run(snd->loop); // blocks until pw_main_loop_quit
-
-  pw_stream_destroy(snd->stream);
-  pw_main_loop_destroy(snd->loop);
-  snd->tid = -1;
-  snd->loop = 0;
-  snd->stream = 0;
+  threads_mutex_unlock(&snd->mutex);
+  pw_main_loop_run(pw->loop); // blocks until pw_main_loop_quit
 }
 
 int dt_snd_init(
@@ -100,7 +104,7 @@ int dt_snd_init(
     int       format)
 {
   pw_init(0, 0);
-  memset(snd, 0, sizeof(dt_snd_t));
+  threads_mutex_lock(&snd->mutex);
   dt_pw_t *pw = malloc(sizeof(*pw));
   snd->handle = pw;
   pw->sample_rate = snd->sample_rate = sample_rate;
@@ -135,23 +139,32 @@ int dt_snd_init(
   if(size == 0)
   {
     dt_log(s_log_snd, "unsupported audio format!");
-    return 0; // unsupported sample format
+    goto out; // unsupported sample format
   }
   pw->stride = pw->planar ? size : channels * size;
-  pw->tid = threads_task("snd", 1, -1, pw, &task_snd_work, 0);
+  pw->tid = threads_task("snd", 1, -1, snd, &task_snd_work, 0);
+out:
+  threads_mutex_unlock(&snd->mutex);
   return 0;
 }
 
 void dt_snd_cleanup(dt_snd_t *snd)
 {
+  threads_mutex_lock(&snd->mutex);
   dt_pw_t *pw = snd->handle;
-  if(!pw) return;
+  if(!pw) goto out;
   if(pw->tid >= 0 && pw->stream && pw->loop)
   {
     pw_main_loop_quit(pw->loop);
     threads_wait(pw->tid);
+    pw_stream_destroy(pw->stream);
+    pw_main_loop_destroy(pw->loop);
     pw->tid = -1;
+    pw->loop = 0;
+    pw->stream = 0;
   }
   free(snd->handle);
-  memset(snd, 0, sizeof(dt_snd_t));
+  snd->handle = 0;
+out:
+  threads_mutex_unlock(&snd->mutex);
 }

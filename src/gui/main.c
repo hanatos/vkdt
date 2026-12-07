@@ -190,6 +190,7 @@ int main(int argc, char *argv[])
   dt_log(s_log_gui, "vkdt "VKDT_VERSION" (c) 2020--2026 johannes hanika");
   dt_pipe_global_init(read_only);
   threads_global_init();
+  dt_snd_global_init(&vkdt.snd);
   dt_set_signal_handlers();
   setlocale(LC_COLLATE, "");
 
@@ -368,6 +369,7 @@ int main(int argc, char *argv[])
   dt_rc_set_int(&vkdt.rc, "gui/ht", vkdt.win.height/vkdt.win.content_scale[1]);
 
   dt_snd_cleanup(&vkdt.snd);
+  dt_snd_global_cleanup(&vkdt.snd);
   threads_shutdown();
   threads_global_cleanup(); // join worker threads before killing their resources
   dt_thumbnails_cleanup(&vkdt.thumbnails);
