@@ -20,6 +20,8 @@ void main()
   const vec3 vc = dn_var(c);
   const float kS = dn_kc(dn_ncol(img_tab, push.j, false, vc, c));
   const float kD = dn_kc(dn_ncol(img_tab, push.j, true,  vc, c));
+  // ratio of means: a mean of ratios goes grey at low signal
+  const float Lf = lum_floor();
   vec3 acc = vec3(0.0);
   float wsum = 0.0;
   [[unroll]] for(int ky = -2; ky <= 2; ky++) [[unroll]] for(int kx = -2; kx <= 2; kx++)
@@ -28,9 +30,9 @@ void main()
     const vec3 d = v - c;
     const float wt = B3[kx + 2] * B3[ky + 2] *
                      exp2(-k * d.x * d.x - kS * d.y * d.y - kD * d.z * d.z);
-    acc += wt * v; wsum += wt;
+    acc += vec3(wt * v.x, wt * max(v.x, Lf) * v.yz); wsum += wt;
   }
-  const vec4 res = vec4(acc / wsum, 1);
+  const vec4 res = vec4(acc.x / wsum, acc.yz / max(acc.x, Lf * wsum), 1);
   imageStore(img_out, p, res);
   if(push.halve != 0 && all(equal(p & 1, ivec2(0)))) imageStore(img_half, p / 2, res);
 }

@@ -89,21 +89,21 @@ float dn_unclip1(float m)
   }
   return mu;
 }
-// how much to change (S - 1, D) so a local mean colour, clipped at black, becomes the unclipped
-// one. grey within the noise, zero well above it
-vec2 dn_unclip(vec3 c)
+// change in L and (S - 1, D) that turns a local mean clipped at black into the unclipped one
+vec3 dn_unclip(vec3 c)
 {
-  const vec3 m = max(c.x, 0.0) * dn_ratios(c.yz) / params.wb.rgb;
-  if(params.noise.x <= 0.0 && params.noise.y <= 0.0) return vec2(0.0);
+  // clipped means. beyond 4 sigma clipping changes them by less than 1e-5 sigma.
+  const vec3 m = dn_levels(c.x, c.yz) / params.wb.rgb;
   if(all(greaterThan(m, vec3(0.0))) &&
-     all(greaterThan(m*m, 16.0*(params.noise.x + params.noise.y * m)))) return vec2(0.0);
+     all(greaterThan(m*m, 16.0*(params.noise.x + params.noise.y * m)))) return vec3(0.0);
   const vec3 rgb = params.wb.rgb *
     vec3(dn_unclip1(max(m.r, 0.0)), dn_unclip1(max(m.g, 0.0)), dn_unclip1(max(m.b, 0.0)));
-  const float L = dot(W, rgb), f = sqrt(max(params.noise.x, 0.0)) * dot(W, params.wb.rgb);
+  // fade to grey below the floor
+  const float L = dot(W, rgb);
   const vec2 rb = L > 1e-6 ? rgb.rb / L : vec2(1.0);
-  // fade to grey below the read noise; a profile without read noise has no such band
-  const float fade = f > 0.0 ? smoothstep(0.0, f, L) : (L > 0.0 ? 1.0 : 0.0);
-  return fade * vec2(0.5*(rb.x + rb.y) - 1.0, 0.5*(rb.x - rb.y)) - c.yz;
+  const float fade = smoothstep(0.0, lum_floor(), L);
+  // L: true mean above black, minus the local mean
+  return vec3(max(L, 0.0) - c.x, fade * vec2(0.5*(rb.x + rb.y) - 1.0, 0.5*(rb.x - rb.y)) - c.yz);
 }
 
 // catmull-rom weights of the four taps around t
@@ -125,16 +125,16 @@ ivec2 dn_coarse_load(sampler2D img, ivec2 O, float o, int tid)
     sC[i] = texelFetch(img, clamp(c0 + ivec2(i % DN_CX, i / DN_CX), ivec2(0), sz - 1), 0);
   return c0;
 }
-vec3 dn_coarse_tile(ivec2 c0, ivec2 p, float o)
+vec4 dn_coarse_tile(ivec2 c0, ivec2 p, float o)
 {
   const vec2 x = (vec2(p) - o) * 0.5;
   const ivec2 i = ivec2(floor(x));
   const vec2 t = x - vec2(i);
   const vec4 wx = dn_cubic(t.x), wy = dn_cubic(t.y);
   const ivec2 b = i - 1 - c0;
-  vec3 acc = vec3(0.0);
+  vec4 acc = vec4(0.0);
   [[unroll]] for(int dy = 0; dy < 4; dy++) [[unroll]] for(int dx = 0; dx < 4; dx++)
-    acc += wx[dx] * wy[dy] * sC[(b.y + dy)*DN_CX + b.x + dx].rgb;
+    acc += wx[dx] * wy[dy] * sC[(b.y + dy)*DN_CX + b.x + dx];
   return acc;
 }
 

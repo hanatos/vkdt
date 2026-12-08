@@ -103,7 +103,8 @@ void load_mosaic(ivec2 B, ivec2 size, int tid)
   }
 }
 
-// rgb from L and the colour offsets. the offsets scale with L over its low-passed value Llp
+// rgb from L and the colour offsets, scaled by L over its low-pass. unfloored, because the shadow
+// correction reads them back as clipped means. 1e-4 guards the division.
 vec3 shade(float L, float Llp, vec3 D) { return Llp > 1e-4 ? L * (Llp + D) / Llp : L + D; }
 
 // where border pixel a sits in the carrier grid

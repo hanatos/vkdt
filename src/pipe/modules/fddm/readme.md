@@ -29,8 +29,13 @@ without denoising.
   false colour
 * `cline` colour-line correction, removes colour-edge detail from the luminance
 * `lumadn` luminance denoising, as a blend from the undenoised (0) to the fully
-  denoised (1) luminance. 0 by default
-* `coldn` colour denoising, as the same blend for the colour. 1 by default
+  denoised (1) luminance. also corrects the brightness of clipped shadows. 0 by
+  default
+* `coldn` colour denoising, as the same blend for the colour. also corrects the
+  colour of clipped shadows. 1 by default
+
+the shadow correction follows these blends, since noise left in the image gets
+clipped at black again on display.
 
 ## technical
 
@@ -65,6 +70,9 @@ every wavelet scale. each scale is shrunk twice: a first pass gives a pilot
 estimate, and the gains of the second pass are computed from it. the colour is
 denoised on a pyramid of up to ten scales, and less so where the luminance shows
 detail well above the noise, so that fine detail keeps its colour. the luminance
-is denoised on its two finest scales. in deep shadows the raw data is clipped at
-black, which shifts the colour of the noise, typically towards purple. the
-colour denoising corrects the clipped mean following foi (2009).
+is denoised on its two finest scales at full resolution and on the coarser
+scales of the pyramid. in deep shadows the raw data is clipped at black, which
+raises its mean and shifts the colour of the noise, typically towards purple.
+the unclipped mean of each channel is recovered following foi (2009), and both
+the colour and the luminance denoising use it. this is only as accurate as the
+read noise in the noise profile.

@@ -139,7 +139,7 @@ typedef struct fddm_plan_t
   dt_graph_t  *graph;
   dt_module_t *module;
   int xtrans;    // else bayer
-  int dn;        // denoising (needs a noise profile)
+  int dn;        // denoising and the clipped-shadow correction (need a noise profile)
   int lumadn;    // luminance denoising on
   dt_roi_t roi;  // full resolution
   dt_roi_t roi2; // half resolution
@@ -428,7 +428,8 @@ create_nodes(
   const int id_sep = build_separation(&plan);
   dn_img_t out = { id_sep, "output" };
   if(plan.dn)
-  { // colour on a pyramid, luminance scales 0 and 1 at full resolution
+  { // colour on a pyramid. luminance denoising works on scales 0 and 1 at full res and adds the
+    // pyramid's coarser luminance and the shadow brightness.
     const dn_img_t pyr = dn_pyramid(&plan, (dn_img_t){ id_sep, "half" });
     out = plan.lumadn ? build_luminance(&plan, id_sep, pyr)
                       : build_colour_output(&plan, id_sep, pyr);

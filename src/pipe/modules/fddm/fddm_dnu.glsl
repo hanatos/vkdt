@@ -12,7 +12,8 @@ void main()
   barrier();
   const ivec2 p = O + ivec2(gl_LocalInvocationID.xy);
   if(any(greaterThanEqual(p, imageSize(img_out)))) return;
-  const vec2 so = mix(texelFetch(img_col, p, 0).xy, dn_coarse_tile(cb, p, 0.5).yz, params.dn.y);
+  const vec4 crs = dn_coarse_tile(cb, p, 0.5);
+  const vec2 so = mix(texelFetch(img_col, p, 0).xy, crs.yz, params.dn.y);
   const float L = max(texelFetch(img_lum, p, 0).x, 0.0);
   imageStore(img_out, p, vec4(L * dn_ratios(so) / params.wb.rgb, 1));
 }

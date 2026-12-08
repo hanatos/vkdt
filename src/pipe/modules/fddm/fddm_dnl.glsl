@@ -116,8 +116,9 @@ void main()
   const float L  = texelFetch(img_lum, p, 0).x;
   const float n0 = texelFetch(img_n0, p, 0).x, n1 = texelFetch(img_n1, p, 0).x;
   const vec2 gd = gains(m2, noise_at(h0, p, n0, n1), true) * vec2(L - n0, n0 - n1);
-  const vec3 crs = dn_coarse_tile(cb, p, 0.5);
-  const float Lo = max(mix(L, gd.x + gd.y + n1 + crs.x, params.dn.x), 0.0);
+  const vec4 crs = dn_coarse_tile(cb, p, 0.5);
+  // the shadow brightness correction follows the denoising blend
+  const float Lo = max(mix(L, gd.x + gd.y + n1 + crs.x + crs.w, params.dn.x), 0.0);
   const vec2 sd = mix(texelFetch(img_col, p, 0).xy, crs.yz, params.dn.y);
   imageStore(img_out, p, vec4(Lo * dn_ratios(sd) / params.wb.rgb, 1));
 }
