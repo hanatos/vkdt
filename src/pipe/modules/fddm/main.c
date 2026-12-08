@@ -28,7 +28,7 @@ _Static_assert(
 _Static_assert(FDDM_RW + FDDM_RG < FDDM_RE_BAYER + FDDM_RZ && FDDM_RW + FDDM_RG < FDDM_RE_XTRANS + FDDM_RZ,
     "the guide of the slope blocks past the tile must stay inside the mosaic's border");
 _Static_assert(FDDM_TX % 2 == 0 && FDDM_TY % 2 == 0,
-    "slopes on the even pixels, four invocations each");
+    "slopes on the even pixels, one invocation per 2x2 block");
 _Static_assert(3*FDDM_TX*FDDM_TY <= FDDM_SE_WORDS(FDDM_TX, FDDM_TY, FDDM_BAYER_NK, FDDM_RE_BAYER),
     "the half resolution output must fit the guide buffer");
 _Static_assert(

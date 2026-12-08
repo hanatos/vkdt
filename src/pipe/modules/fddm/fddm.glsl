@@ -1,6 +1,4 @@
 #extension GL_EXT_control_flow_attributes : enable
-#extension GL_KHR_shader_subgroup_basic : enable
-#extension GL_KHR_shader_subgroup_quad : enable
 #include "fddm.h"
 
 layout(std140, set = 0, binding = 1) uniform params_t
