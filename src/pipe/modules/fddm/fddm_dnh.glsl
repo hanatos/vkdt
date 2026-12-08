@@ -6,6 +6,8 @@ layout(set = 1, binding = 1) uniform sampler2D img_half;
 layout(set = 1, binding = 2) uniform writeonly restrict image2D img_n0;
 layout(set = 1, binding = 3) uniform writeonly restrict image2D img_n1;
 layout(set = 1, binding = 4) uniform sampler2D img_tab;
+layout(set = 1, binding = 5) uniform sampler2D img_flag;
+layout(set = 1, binding = 6) uniform sampler2D img_lump;
 
 #define TX FDDM_RTX
 #define TY FDDM_RTY
@@ -23,7 +25,10 @@ void main()
   const ivec2 O = ivec2(gl_WorkGroupID.xy) * ivec2(TX, TY);
   const int tid = int(gl_LocalInvocationIndex);
   for(int i = tid; i < LX*LY; i += TX*TY)
-    sL[i] = texelFetch(img_in, dn_mirror(O - 6 + ivec2(i % LX, i / LX), size), 0).x;
+  {
+    const ivec2 q = dn_mirror(O - 6 + ivec2(i % LX, i / LX), size);
+    sL[i] = FDDM_PATCHED(img_flag, img_in, img_lump, q).x;
+  }
   barrier();
   for(int i = tid; i < LY*NX; i += TX*TY)
   {

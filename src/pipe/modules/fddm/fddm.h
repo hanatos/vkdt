@@ -9,6 +9,7 @@
 // around the tile for the leak smoothing (its radius: sigma 3 x-trans, 1.5 bayer), slope window
 // (gaussian sigma 2), guide blur (3 sigma of 1)
 #define FDDM_RZ 5
+#define FDDM_FB 16 // colour repair blocks, one workgroup each
 #define FDDM_RE_XTRANS 4
 #define FDDM_RE_BAYER 2
 #define FDDM_RW 3

@@ -1,8 +1,8 @@
 # fddm: frequency-domain demosaicing
 
 demosaics bayer and x-trans raw images by separating luminance and colour in the
-frequency domain. it can also denoise colour and luminance. denoising needs the
-noise of the raw data, from a
+frequency domain. it can also denoise colour and luminance. denoising and the
+fix for dark pixels next to bright lights need the noise of the raw data, from a
 [noise profile](../../../../doc/howto/noise-profiling/readme.md) or from the
 noise parameters of [i-raw](../i-raw/readme.md).
 
@@ -56,13 +56,22 @@ colour difference at the horizontal and the vertical nyquist frequency has two
 copies to weight: the leak of each is its own energy plus the squared image
 gradient in its direction. on a flat field, the low-pass also passes a small
 part of the mosaic pattern. this error is subtracted. colour is stored as a
-ratio to the luminance, which keeps it from bleeding into dark areas next to
-bright ones.
+ratio to the luminance, which keeps its strength from bleeding into dark areas
+next to bright ones.
 
 since the colour is low-passed, the detail at colour edges ends up in the
 luminance. the colour-line correction estimates this detail from the local slope
 of each colour against the mosaic blurred per colour, and removes it from the
 luminance.
+
+the low-passed colour is a mean weighted by luminance, so next to a much
+brighter area such as a light it takes on that area's colour. the luminance of
+dark pixels there comes out wrong or negative, which shows as dark or coloured
+dots along the edge. where the low-pass window is brighter than a pixel by more
+than four noise deviations, the colour is estimated again from the pixel's own
+side of the edge. each colour is fitted as a ratio to a luminance envelope, the
+3x3 median of the white balanced mosaic, by weighted least squares. both
+estimates are blended by their expected errors.
 
 denoising uses wiener shrinkage on edge-avoiding a-trous wavelets, after condat
 (2010) and dammertz et al. (2010). the noise of the raw data is carried through

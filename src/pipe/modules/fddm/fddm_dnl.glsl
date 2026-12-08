@@ -10,6 +10,9 @@ layout(set = 1, binding = 4) uniform sampler2D img_col;
 layout(set = 1, binding = 5) uniform sampler2D img_coarse;
 layout(set = 1, binding = 6) uniform writeonly restrict image2D img_out;
 layout(set = 1, binding = 7) uniform sampler2D img_tab;
+layout(set = 1, binding = 8) uniform sampler2D img_flag;
+layout(set = 1, binding = 9) uniform sampler2D img_lump;
+layout(set = 1, binding = 10) uniform sampler2D img_colp;
 
 #define R  FDDM_DNR
 #define TX FDDM_RTX
@@ -82,7 +85,7 @@ void main()
   {
     const ivec2 q = dn_mirror(O - 2*R + ivec2(i % AX, i / AX), size);
     const float n0 = texelFetch(img_n0, q, 0).x;
-    const vec2 d = vec2(texelFetch(img_lum, q, 0).x - n0, n0 - texelFetch(img_n1, q, 0).x);
+    const vec2 d = vec2(FDDM_PATCHED(img_flag, img_lum, img_lump, q).x - n0, n0 - texelFetch(img_n1, q, 0).x);
     sD[i] = d * d;
   }
   const ivec2 cb = dn_coarse_load(img_coarse, O, 0.5, tid);
@@ -98,7 +101,7 @@ void main()
     m2 /= float((2*R+1)*(2*R+1));
     const ivec2 q = dn_mirror(O - R + a, size);
     const float n0 = texelFetch(img_n0, q, 0).x, n1 = texelFetch(img_n1, q, 0).x;
-    const vec2 d = vec2(texelFetch(img_lum, q, 0).x - n0, n0 - n1);
+    const vec2 d = vec2(FDDM_PATCHED(img_flag, img_lum, img_lump, q).x - n0, n0 - n1);
     const vec2 g = gains(m2, noise_at(h0, q, n0, n1), false) * d;
     sD[i] = g * g;
   }
@@ -113,12 +116,12 @@ void main()
   [[unroll]] for(int t = 0; t <= 2*R; t++) m2 += sH[(l.y + t)*TX + l.x];
   m2 /= float((2*R+1)*(2*R+1));
 
-  const float L  = texelFetch(img_lum, p, 0).x;
+  const float L  = FDDM_PATCHED(img_flag, img_lum, img_lump, p).x;
   const float n0 = texelFetch(img_n0, p, 0).x, n1 = texelFetch(img_n1, p, 0).x;
   const vec2 gd = gains(m2, noise_at(h0, p, n0, n1), true) * vec2(L - n0, n0 - n1);
   const vec4 crs = dn_coarse_tile(cb, p, 0.5);
   // the shadow brightness correction follows the denoising blend
   const float Lo = max(mix(L, gd.x + gd.y + n1 + crs.x + crs.w, params.dn.x), 0.0);
-  const vec2 sd = mix(texelFetch(img_col, p, 0).xy, crs.yz, params.dn.y);
+  const vec2 sd = mix(FDDM_PATCHED(img_flag, img_col, img_colp, p).xy, crs.yz, params.dn.y);
   imageStore(img_out, p, vec4(Lo * dn_ratios(sd) / params.wb.rgb, 1));
 }

@@ -60,6 +60,13 @@ const bool KREAL = true;
 // profiles without read noise, the x-e5's read noise at iso 250
 float lum_floor() { return max(sqrt(max(params.noise.x, 0.0)) * dot(W, params.wb.rgb), 1e-4); }
 
+// mirror at the image edges, and clamp what small images still read outside
+ivec2 dn_mirror(ivec2 q, ivec2 size)
+{
+  q = abs(q);
+  return clamp(min(q, 2*(size - 1) - q), ivec2(0), size - 1);
+}
+
 int colour(int xp, int yp) { return int((colrow(yp) >> (2*xp)) & 3u); }
 vec3 onehot(int c) { return vec3(equal(ivec3(c), ivec3(0, 1, 2))); }
 float chan(vec3 v, int c) { return c == 0 ? v.r : c == 2 ? v.b : v.g; }

@@ -1,6 +1,8 @@
 // shared parts of the denoising. colour is (L, S - 1, D) with S = (r/L + b/L)/2 and D = (r/L -
 // b/L)/2
 #include "fddm.glsl"
+// the repaired value in flagged blocks, the separation's elsewhere
+#define FDDM_PATCHED(flag, a, b, q) (texelFetch(flag, (q)/FDDM_FB, 0).x > 0.5 ? texelFetch(b, q, 0) : texelFetch(a, q, 0))
 
 // tuned on real x-e5 photos at iso 125 to 12800 (x-trans), scored against their own 3x3 block
 // averages. on bayer, halving or doubling the lambdas, the protection or the luminance edge moves
@@ -18,14 +20,6 @@
 #define DN_EDGE_L_MIN  0.2  // or this fraction of the luminance if that's larger, so clean
                             // images stay as they are
 #define DN_EDGE_C      5.0  // same for colour steps
-
-// mirror at the image edges. tiles at the edge of a small grid read further out than one reflection
-// brings back, so clamp what's left
-ivec2 dn_mirror(ivec2 q, ivec2 size)
-{
-  q = abs(q);
-  return clamp(min(q, 2*(size - 1) - q), ivec2(0), size - 1);
-}
 
 // noise of the separation, read from its tables. dot these with the photosite variance of each
 // colour to get the variance of L, S or D, at full resolution and on the colour pyramid at scale j

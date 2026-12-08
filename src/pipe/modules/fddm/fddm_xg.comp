@@ -1,0 +1,6 @@
+#version 460
+#extension GL_GOOGLE_include_directive : enable
+#include "shared.glsl"
+#define FDDM_XTRANS
+#define FDDM_GATE
+#include "fddm_fix.glsl"
