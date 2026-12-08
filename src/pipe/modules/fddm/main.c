@@ -265,8 +265,7 @@ build_rgb(dt_graph_t *graph, dt_module_t *module)
 // half size and below: use demosaic's kernel and resample the rest of the way
 static void
 build_halfsize(
-    dt_graph_t *graph, dt_module_t *module, const dt_image_params_t *img_param,
-    int block, float scale)
+    dt_graph_t *graph, dt_module_t *module, const dt_image_params_t *img_param, int block)
 {
   dt_roi_t roi_half = module->connector[0].roi;
   roi_half.full_wd /= block;
@@ -280,11 +279,6 @@ build_halfsize(
       "input",  "read",  "rggb", "*",   dt_no_roi,
       "output", "write", "rgba", "f16", &roi_half);
   dt_connector_copy(graph, module, 0, id_half, 0);
-  if(block == scale)
-  {
-    dt_connector_copy(graph, module, 1, id_half, 1);
-    return;
-  }
   const int id_resample = dt_node_add(graph, module, "shared", "resample",
       module->connector[1].roi.wd, module->connector[1].roi.ht, 1, 0, 0, 2,
       "input",  "read",  "rgba", "f16", dt_no_roi,
@@ -421,7 +415,7 @@ create_nodes(
   const float scale = (float)module->connector[0].roi.wd/(float)module->connector[1].roi.wd;
   if(scale >= 1.5*block)
   {
-    build_halfsize(graph, module, img_param, block, scale);
+    build_halfsize(graph, module, img_param, block);
     return;
   }
 

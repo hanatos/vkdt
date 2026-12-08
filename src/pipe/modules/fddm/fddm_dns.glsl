@@ -54,13 +54,12 @@ void main()
   const vec3 c0 = texelFetch(img_c0, p, 0).rgb, c1 = texelFetch(img_c1, p, 0).rgb;
   const vec3 d = c0 - c1;
   const int j = push.j;
-  const float Lc = max(c1.x, 1e-4);
   const vec3 vc = dn_var(c1);
   const float n2L = dot(dn_nl(img_tab, j), vc);
   const float g0L = dn_gainl(m2.w, n2L, false);
   const float gL = pilot ? dn_gainl(m2.x, n2L, true) : g0L;
-  const float yd = g0L * d.x / Lc, ny = n2L / (Lc*Lc);
-  const float keep = exp(-yd*yd / max(DN_PROTECT * ny, 1e-20));
+  const float yd = g0L * d.x;
+  const float keep = exp(-yd*yd / max(DN_PROTECT * n2L, 1e-20));
   vec2 g;
   [[unroll]] for(int c = 0; c < 2; c++)
   {
