@@ -20,7 +20,9 @@ without denoising.
 
 ## connectors
 
-* `input` mosaic input with single channel per pixel
+* `input` mosaic input with single channel per pixel. denoising and the fix for
+  dark pixels next to bright lights need a noise profile for the camera or the
+  noise parameters of i-raw
 * `output` demosaiced output with colour per pixel
 
 ## parameters
