@@ -59,18 +59,13 @@ vec2 noise_at(ivec2 h0, ivec2 q, float n0, float n1)
   // pilots far past the image edge mirror back outside this block. they aren't used, but mustn't
   // read past it
   const ivec2 h = clamp(q/2 - h0, ivec2(0), ivec2(HX - 1, HY - 1));
-  const vec3 ra = max(dn_ratios(sHC[h.y*HX + h.x]), vec3(0.0));
+  const vec2 sd = sHC[h.y*HX + h.x];
   const int ph = mod6(q.y)*6 + mod6(q.x);
-  // dn_var without its clamps, they never trigger here
+  // dn_var with the read noise part precomputed
   if(params.noise.x >= 0.0 && params.noise.y >= 0.0)
     return vec2(sNA[ph], sNA[36]) + params.noise.y *
-           vec2(max(n0, 1e-4) * dot(sNL[ph], ra), max(n1, 1e-4) * dot(sNL[36], ra));
-  const vec3 wb2 = params.wb.rgb * params.wb.rgb;
-  const vec3 b0 = params.noise.y * max(n0, 1e-4) * ra / params.wb.rgb;
-  const vec3 b1 = params.noise.y * max(n1, 1e-4) * ra / params.wb.rgb;
-  const vec3 v0 = wb2 * max(params.noise.x + b0, vec3(0.0));
-  const vec3 v1 = wb2 * max(params.noise.x + b1, vec3(0.0));
-  return vec2(dot(sNL[ph] / params.wb.rgb, v0), dot(sNL[36] / params.wb.rgb, v1));
+           vec2(dot(sNL[ph], max(dn_levels(n0, sd), vec3(0.0))), dot(sNL[36], max(dn_levels(n1, sd), vec3(0.0))));
+  return vec2(dot(sNL[ph] / params.wb.rgb, dn_var(vec3(n0, sd))), dot(sNL[36] / params.wb.rgb, dn_var(vec3(n1, sd))));
 }
 
 vec2 gains(vec2 m2, vec2 n2, bool pilot)

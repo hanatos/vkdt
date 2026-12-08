@@ -55,6 +55,9 @@ const float KGAIN[NK] = float[NK](0.0625, 0.0625, 0.25);
 const int  KG[NK]    = int[NK](1, 1, 0);
 const bool KREAL = true;
 #endif
+// colour is a ratio to L floored at the read noise, so it fades to grey in the dark. 1e-4 for
+// profiles without read noise, the x-e5's read noise at iso 250
+float lum_floor() { return max(sqrt(max(params.noise.x, 0.0)) * dot(W, params.wb.rgb), 1e-4); }
 
 int colour(int xp, int yp) { return int((colrow(yp) >> (2*xp)) & 3u); }
 vec3 onehot(int c) { return vec3(equal(ivec3(c), ivec3(0, 1, 2))); }

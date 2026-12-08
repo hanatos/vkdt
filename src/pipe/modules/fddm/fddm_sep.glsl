@@ -452,10 +452,8 @@ vec3 colour_line(
 // write what the denoising needs: L, the colour relative to L, and both at half resolution
 void store_separated(ivec2 P, ivec2 l, int tid, vec3 rgb)
 {
-  // colour relative to L, but never divided by less than the noise at black, so the darkest pixels
-  // go grey
   const float Lo = dot(W, rgb);
-  const float Lf = max(sqrt(max(params.noise.x, 0.0)) * dot(W, params.wb.rgb), 1e-4);
+  const float Lf = lum_floor();
   const vec2 cd = vec2(rgb.r + rgb.b - 2.0*Lo, rgb.r - rgb.b) * 0.5;
   const vec2 sd = cd / max(Lo, Lf);
   const vec3 o = vec3(Lo, cd);

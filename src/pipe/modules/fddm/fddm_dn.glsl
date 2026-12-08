@@ -39,18 +39,20 @@ vec3 dn_nl(sampler2D tab, int j)
 {
   return texelFetch(tab, ivec2(6*(FDDM_TAB_NLP + j-1), 0), 0).rgb;
 }
+vec3 dn_nlp(sampler2D tab, int j) { return texelFetch(tab, ivec2(6*(FDDM_TAB_NLLP + j-1), 0), 0).rgb; }
 vec3 dn_nc(sampler2D tab, int j, bool d)
 {
   return texelFetch(tab, ivec2(6*((d ? FDDM_TAB_NT : FDDM_TAB_NS) + j-1), 0), 0).rgb;
 }
 
-// variance of the colour (S - 1 or D, which are ratios to L) at scale j around c, from the
-// photosite variance vc: the numerator's own, L's scaled by the ratio, and their covariance
+// variance of the colour ratio q (S - 1 or D) at scale j:
+// (var(numerator) + q^2 var(Llp) - 2q cov) / floored L^2
 float dn_ncol(sampler2D tab, int j, bool d, vec3 vc, vec3 c)
 {
-  const float q = d ? c.z : c.y, Lc = max(c.x, 1e-4);
-  const vec3 ncl = texelFetch(tab, ivec2(6*((d ? FDDM_TAB_NCT : FDDM_TAB_NCS) + j-1), 0), 0).rgb;
-  const float n = dot(dn_nc(tab, j, d), vc) + q*q * dot(dn_nl(tab, j), vc) - 2.0*q * dot(ncl, vc);
+  const float q = d ? c.z : c.y, Lc = max(c.x, lum_floor());
+  const vec3 ncl = texelFetch(tab, ivec2(6*((d ? FDDM_TAB_NCTL : FDDM_TAB_NCSL) + j-1), 0), 0).rgb;
+  const vec3 nlp = dn_nlp(tab, j);
+  const float n = dot(dn_nc(tab, j, d), vc) + q*q * dot(nlp, vc) - 2.0*q * dot(ncl, vc);
   return max(n, 0.0) / (Lc*Lc);
 }
 
@@ -59,9 +61,11 @@ vec3 dn_ratios(vec2 sd)
   const float r = sd.x + 1.0 + sd.y, b = sd.x + 1.0 - sd.y;
   return vec3(r, (1.0 - W.r*r - W.b*b)/W.g, b);
 }
+// each colour's white balanced mean, inverting store_separated
+vec3 dn_levels(float L, vec2 sd) { return max(L, 0.0) + max(L, lum_floor()) * (dn_ratios(sd) - 1.0); }
 vec3 dn_var(vec3 c)
 {
-  const vec3 lvl = max(max(c.x, 1e-4) * dn_ratios(c.yz) / params.wb.rgb, vec3(0.0));
+  const vec3 lvl = max(dn_levels(c.x, c.yz) / params.wb.rgb, vec3(0.0));
   return params.wb.rgb * params.wb.rgb * max(params.noise.x + params.noise.y * lvl, vec3(0.0));
 }
 
