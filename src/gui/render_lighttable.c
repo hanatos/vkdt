@@ -1585,10 +1585,13 @@ int lighttable_enter()
   dt_gamepadhelp_set(dt_gamepadhelp_ps,              "toggle this help");
   dt_gamepadhelp_set(dt_gamepadhelp_button_circle,   "go to file browser");
   dt_gamepadhelp_set(dt_gamepadhelp_button_cross,    "enter darkroom");
+  dt_gamepadhelp_set(dt_gamepadhelp_button_triangle, "rate up");
+  dt_gamepadhelp_set(dt_gamepadhelp_button_square,   "rate down");
   dt_gamepadhelp_set(dt_gamepadhelp_arrow_up,        "move up");
   dt_gamepadhelp_set(dt_gamepadhelp_arrow_down,      "move down");
   dt_gamepadhelp_set(dt_gamepadhelp_arrow_left,      "move left");
   dt_gamepadhelp_set(dt_gamepadhelp_arrow_right,     "move right");
+  dt_gamepadhelp_set(dt_gamepadhelp_L1,              "select under cursor");
   dt_gamepadhelp_set(dt_gamepadhelp_R1,              "show/hide right panel");
   dt_gamepadhelp_set(dt_gamepadhelp_analog_stick_L,  "move up/down fast");
   vkdt.wstate.copied_imgid = -1u; // reset to invalid
@@ -1624,6 +1627,14 @@ void lighttable_gamepad(GLFWwindow *window, GLFWgamepadstate *last, GLFWgamepads
   {
     dt_view_switch(s_view_files);
   }
+  else if(PRESSED(GLFW_GAMEPAD_BUTTON_X))
+  { // rate down
+    dt_gui_rate_inc(-1);
+  }
+  else if(PRESSED(GLFW_GAMEPAD_BUTTON_Y))
+  { // rate up
+    dt_gui_rate_inc(+1);
+  }
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_DPAD_UP))
   {
     if(g_image_cursor < 0) g_image_cursor = -2;
@@ -1643,6 +1654,16 @@ void lighttable_gamepad(GLFWwindow *window, GLFWgamepadstate *last, GLFWgamepads
   {
     if(g_image_cursor < 0) g_image_cursor = -2;
     else g_image_cursor = MIN(vkdt.db.collection_cnt-1, g_image_cursor+1);
+  }
+  else if(PRESSED(GLFW_GAMEPAD_BUTTON_LEFT_BUMPER))
+  {
+    if(g_image_cursor >= 0 && g_image_cursor < vkdt.db.collection_cnt)
+    { // toggle selection if image under cursor
+      if(dt_db_selection_contains(&vkdt.db, g_image_cursor))
+        dt_db_selection_remove(&vkdt.db, g_image_cursor);
+      else
+        dt_db_selection_add(&vkdt.db, g_image_cursor);
+    }
   }
   else if(PRESSED(GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER))
   {

@@ -534,6 +534,22 @@ dt_gui_dr_remove_module(int m)
 }
 
 static inline void
+dt_gui_rate_inc(int inc)
+{
+  if(vkdt.view_mode == s_view_lighttable)
+  {
+    const uint32_t *sel = dt_db_selection_get(&vkdt.db);
+    for(uint32_t i=0;i<vkdt.db.selection_cnt;i++)
+      vkdt.db.image[sel[i]].rating += inc;
+  }
+  else if(vkdt.view_mode == s_view_darkroom)
+  {
+    const uint32_t ci = dt_db_current_imgid(&vkdt.db);
+    if(ci != -1u) vkdt.db.image[ci].rating += inc;
+  }
+}
+
+static inline void
 dt_gui_rate(int rate)
 {
   if(vkdt.view_mode == s_view_lighttable)
