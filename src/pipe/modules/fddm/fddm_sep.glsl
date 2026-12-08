@@ -66,7 +66,9 @@ const float GS2[RS+1] = float[RS+1](0.29208, 0.23388, 0.12008); // sigma 1.5
 #error the leak smoothing must stay inside the apron, or the output depends on the tiles
 #endif
 #define ESCALE 4096.0
-#define FDDM_LEAK_GRADIENT 2.0 // bayer: how much the image gradients add to a copy's leak
+// bayer: weight of the image gradient in a copy's leak. best of 0.5 to 8 on kodak, mcmaster and
+// real photos
+#define FDDM_LEAK_GRADIENT 2.0
 
 shared float sM[FDDM_SM_WORDS(TX, TY, RE)];
 // reused buffers. sB: horizontal pass, smoothed leak, guide, slopes. sE: leak, then guide

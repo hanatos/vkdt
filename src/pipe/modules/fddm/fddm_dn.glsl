@@ -76,8 +76,8 @@ float ncdf(float t)
                    + 0.254829592)*k * exp(-x*x);
   return t >= 0.0 ? 1.0 - 0.5*e : 0.5*e;
 }
-// the true mean mu of a photosite whose mean after clipping at black is m: m = mu P(mu/s) + s
-// p(mu/s)
+// true mean mu of a photosite whose mean after clipping at black is m = mu P(mu/s) + s p(mu/s).
+// 6 newton steps reach 1e-3 sigma. P >= 0.02 bounds the step where m barely moves.
 float dn_unclip1(float m)
 {
   float mu = m;

@@ -11,7 +11,8 @@ module and inserts [hotpx](../hotpx/readme.md) before it: a hot photosite left
 in the raw becomes a bright coloured spot about three pixels wide, surrounded by
 a darker ring. [denoise](../denoise/readme.md) is required for the black and
 white points and for cropping the black borders. set its `strength` to 0 when
-denoising in this module.
+denoising in this module. the preset does that and relies on a noise profile for
+the camera. without one, nothing gets denoised.
 
 when the output is a third of the input width or less (bayer), or 1/4.5 or less
 (x-trans), as for thumbnails, the module uses the half size kernel of demosaic,

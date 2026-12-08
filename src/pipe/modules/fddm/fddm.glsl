@@ -27,7 +27,8 @@ const vec3 W = vec3(2.0, 5.0, 2.0)/9.0;
 const int  HF[NH]    = int[NH](0, 1, 2, 3);
 const bool HREAL[NH] = bool[NH](true, false, false, true);
 const int  HOFF[NH]  = int[NH](0, 1, 3, 5);
-// per carrier: HF index, conjugate, fy, 1/b_k, |b_k|^2, group
+// per carrier: HF index, conjugate, fy, 1/b_k, |b_k|^2 and group. a copy's noise goes as
+// 1/|b_k|^2.
 #define NK FDDM_XTRANS_NK
 const int  KH[NK]    = int[NK](2, 3, 0, 2, 2, 1);
 const bool KCONJ[NK] = bool[NK](false, false, false, false, true, false);

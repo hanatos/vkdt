@@ -5,8 +5,9 @@
 #define FDDM_TX 16
 #define FDDM_TY 32
 
-// radii: colour low-pass, the border around the tile for the leak smoothing (x-trans,
-// bayer), slope window, guide blur
+// radii: colour low-pass (3 sigma at the default chroma on x-trans; main.c cuts there), the border
+// around the tile for the leak smoothing (its radius: sigma 3 x-trans, 1.5 bayer), slope window
+// (gaussian sigma 2), guide blur (3 sigma of 1)
 #define FDDM_RZ 5
 #define FDDM_RE_XTRANS 4
 #define FDDM_RE_BAYER 2
