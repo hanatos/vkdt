@@ -31,23 +31,25 @@
 // shared memory of the separation in 32-bit words, for a border of re
 #define FDDM_Z(t, re) ((t) + 2*(re))
 #define FDDM_M(t, re) (FDDM_Z(t, re) + 2*FDDM_RZ)
-#define FDDM_G(t) ((t) + 2*FDDM_RW)
+#define FDDM_G(t) ((t) + 2*FDDM_RW + 1)
 #define FDDM_MAX(a, b) ((a) > (b) ? (a) : (b))
 // no row padding: it pushed x-trans past 32 KB and made it 22% slower
 #define FDDM_MS(tx, re) FDDM_M(tx, re)
 #define FDDM_SM_WORDS(tx, ty, re) (FDDM_M(ty, re)*FDDM_MS(tx, re))
-#define FDDM_GH_WORDS(tx, ty) (2*((ty) + 2*(FDDM_RW + FDDM_RG))*FDDM_G(tx))
+#define FDDM_GH_WORDS(tx, ty) (2*(FDDM_G(ty) + 2*FDDM_RG)*FDDM_G(tx))
+// slope data for the blocks past the tile, in sE after the guide
+#define FDDM_XR_WORDS(tx, ty) (12*FDDM_G(ty) + 12*(tx) + 3*((ty)/2 + 1 + (tx)/2))
 #define FDDM_SR_WORDS(tx, ty) (12*((ty) + 2*FDDM_RW - 1)*((tx)/2))
 #define FDDM_SB_WORDS(tx, ty, nhf, nk, re) FDDM_MAX( \
     FDDM_MAX(FDDM_GH_WORDS(tx, ty), FDDM_SR_WORDS(tx, ty)), \
     FDDM_MAX((((nhf)+1)/2)*FDDM_M(ty, re)*FDDM_Z(tx, re), (((nk)+1)/2)*FDDM_Z(ty, re)*(tx)))
-#define FDDM_SE_WORDS(tx, ty, nk, re) FDDM_MAX(FDDM_G(ty)*FDDM_G(tx), \
+#define FDDM_SE_WORDS(tx, ty, nk, re) FDDM_MAX(FDDM_G(ty)*FDDM_G(tx) + FDDM_XR_WORDS(tx, ty), \
     FDDM_MAX((((nk)+1)/2)*FDDM_Z(tx, re)*FDDM_Z(ty, re), 3*(tx)*(ty)))
 #define FDDM_SEP_BYTES(nhf, nk, re) (4*( \
     FDDM_SM_WORDS(FDDM_TX, FDDM_TY, re) + \
     FDDM_SB_WORDS(FDDM_TX, FDDM_TY, nhf, nk, re) + \
     FDDM_SE_WORDS(FDDM_TX, FDDM_TY, nk, re)))
-#define FDDM_CL_WORDS(tx, ty) (3*((tx)/2)*((ty)/2) + ((ty) + 2*FDDM_RW)*(tx))
+#define FDDM_CL_WORDS(tx, ty) (3*((tx)/2)*((ty)/2) + (FDDM_G(ty) - 1)*(tx))
 
 // layout of the per-frame tables, FDDM_TAB_N texels per pattern phase (6x6)
 #define FDDM_TAB_IM 0   // flat-field leak, imaginary

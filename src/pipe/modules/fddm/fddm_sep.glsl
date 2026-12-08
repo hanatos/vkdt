@@ -22,7 +22,8 @@ layout(push_constant, std140) uniform push_t { int sep; } push;
 #define TAB(ph, i) texelFetch(img_tab, (ph) + ivec2(6*(i), 0), 0)
 
 // sizes around the tile: Z has the carriers (tile plus room for the leak smoothing), M the mosaic
-// (Z plus room for the colour low-pass), G the guide (tile plus room for the slope window)
+// (Z plus room for the colour low-pass), G the guide (tile, slope window and the blocks
+// past the tile)
 #define ZX FDDM_Z(TX, RE)
 #define ZY FDDM_Z(TY, RE)
 #define MX FDDM_M(TX, RE)
@@ -30,7 +31,12 @@ layout(push_constant, std140) uniform push_t { int sep; } push;
 #define MS FDDM_MS(TX, RE) // row stride of the mosaic
 #define GX FDDM_G(TX)
 #define GY FDDM_G(TY)
-#define HNY (TY + 2*(RW + RG))              // rows of the horizontal guide pass
+#define HNY (GY + 2*RG)                     // rows of the horizontal guide pass
+// slope data for the blocks past the tile, in sE after the guide
+#define XR (GX*GY)
+#define XRR (XR + 12*GY)
+#define XS (XRR + 12*TX)
+#define NPAST (TY/2 + 1 + TX/2)             // the blocks past the tile, as fddm.h's FDDM_XR_WORDS counts them
 #define NCL ((TX/2)*(TY/2))                 // slopes, one per 2x2 block
 
 #define CH 2                    // columns per invocation in the leak smoothing
@@ -289,33 +295,59 @@ void carrier_weights(ivec2 l, out float wt[NK])
   if(KREAL) wt[2] = 1.0;
 }
 
-// sums of g, m, g^2 and g m per colour, for each row of the slope window and each 2x2 block column
+// per colour sums of g, m, g^2 and g m along one row of a slope window
+void row_sums(ivec2 O, int x0, int y, out vec3 sg, out vec3 sm, out vec3 sgg, out vec3 sgm)
+{
+  const uint row = colrow(mod6(O.y + y));
+  sg = vec3(0.0); sm = vec3(0.0); sgg = vec3(0.0); sgm = vec3(0.0);
+  [[unroll]] for(int dx = -RW; dx <= RW; dx++)
+  {
+    const float g = uintBitsToFloat(sE[(y + RW)*GX + x0 + RW + dx]);
+    const float m = sM[(y + RE + RZ)*MS + x0 + RE + RZ + dx];
+    const vec3 wc = GW[abs(dx)] * onehot(int((row >> (2*mod6(O.x + x0 + dx))) & 3u));
+    sg += wc * g; sm += wc * m; sgg += wc * (g * g); sgm += wc * (g * m);
+  }
+}
+void put_sums(uint i, vec3 sg, vec3 sm, vec3 sgg, vec3 sgm, bool inE)
+{
+  [[unroll]] for(int c = 0; c < 3; c++)
+  {
+    const uint v0 = floatBitsToUint(sg[c]), v1 = floatBitsToUint(sm[c]), v2 = floatBitsToUint(sgg[c]), v3 = floatBitsToUint(sgm[c]);
+    if(inE) { sE[i + c] = v0; sE[i + 3 + c] = v1; sE[i + 6 + c] = v2; sE[i + 9 + c] = v3; }
+    else    { sB[i + c] = v0; sB[i + 3 + c] = v1; sB[i + 6 + c] = v2; sB[i + 9 + c] = v3; }
+  }
+}
+// row sums for each row of the slope window and each 2x2 block column of the tile into sB, and with
+// the invocations left over, those of the blocks past the tile into sE
 #define NSR (TY + 2*RW - 1)
 #define sS(i) uintBitsToFloat(sB[i])
+#define sX(i) uintBitsToFloat(sE[i])
+#define sS3(i) vec3(sS(i), sS((i) + 1), sS((i) + 2))
+#define sX3(i) vec3(sX(i), sX((i) + 1), sX((i) + 2))
 void slope_rows(ivec2 O, int tid)
 {
-  for(int i = tid; i < NSR*(TX/2); i += NT)
-  {
-    const int y = i / (TX/2) - RW, x0 = 2*(i % (TX/2));
-    const uint row = colrow(mod6(O.y + y));
-    vec3 sg = vec3(0.0), sm = vec3(0.0), sgg = vec3(0.0), sgm = vec3(0.0);
-    [[unroll]] for(int dx = -RW; dx <= RW; dx++)
-    {
-      const float g = uintBitsToFloat(sE[(y + RW)*GX + x0 + RW + dx]);
-      const float m = sM[(y + RE + RZ)*MS + x0 + RE + RZ + dx];
-      const vec3 wc = GW[abs(dx)] * onehot(int((row >> (2*mod6(O.x + x0 + dx))) & 3u));
-      sg += wc * g; sm += wc * m; sgg += wc * (g * g); sgm += wc * (g * m);
-    }
-    [[unroll]] for(int c = 0; c < 3; c++)
-    {
-      sB[12*i + c] = floatBitsToUint(sg[c]); sB[12*i + 3 + c] = floatBitsToUint(sm[c]);
-      sB[12*i + 6 + c] = floatBitsToUint(sgg[c]); sB[12*i + 9 + c] = floatBitsToUint(sgm[c]);
-    }
+  for(int i = tid; i < NSR*(TX/2) + GY + TX; i += NT)
+  { // the tile's row sums, the column past the tile, or the two rows below the tile's row sums
+    const int j = i - NSR*(TX/2), k = j - GY;
+    const bool tile = j < 0, col = !tile && k < 0;
+    const int x0 = col ? TX : 2*((tile ? i : k) % (TX/2));
+    const int y = tile ? i / (TX/2) - RW : col ? j - RW : NSR - RW + k / (TX/2);
+    vec3 sg, sm, sgg, sgm;
+    row_sums(O, x0, y, sg, sm, sgg, sgm);
+    put_sums(tile ? 12*i : col ? XR + 12*j : XRR + 12*k, sg, sm, sgg, sgm, !tile);
   }
 }
 
-// slope of each colour against the guide around the 2x2 block at q. each invocation of the quad
-// sums one of the four window moments
+// least squares slope of each colour against the guide, pulled towards the plain ratio
+vec3 slope(vec3 sg, vec3 sm, vec3 sgg, vec3 sgm, ivec2 P)
+{
+  const vec3 n = TAB(ivec2(mod6(P.x), mod6(P.y)), FDDM_TAB_CL).gba;
+  const vec3 mg = sg / n, mm = sm / n;
+  return (sgm / n - mg * mm + FDDM_SLOPE_FLOOR * mg * mm)
+       / (sgg / n - (1.0 - FDDM_SLOPE_FLOOR) * mg * mg + 1e-12);
+}
+
+// the 2x2 block at q of the tile: each invocation of the quad sums one of the four window moments
 vec3 slopes(ivec2 q, ivec2 P, int k)
 {
   vec3 mk = vec3(0.0);
@@ -326,11 +358,30 @@ vec3 slopes(ivec2 q, ivec2 P, int k)
   }
   const vec3 sg = subgroupQuadBroadcast(mk, 0), sm = subgroupQuadBroadcast(mk, 1);
   const vec3 sgg = subgroupQuadBroadcast(mk, 2), sgm = subgroupQuadBroadcast(mk, 3);
-  const vec3 n = TAB(ivec2(mod6(P.x), mod6(P.y)), FDDM_TAB_CL).gba;
-  const vec3 mg = sg / n, mm = sm / n;
-  // least squares slope, pulled towards the plain ratio by FDDM_SLOPE_FLOOR
-  return (sgm / n - mg * mm + FDDM_SLOPE_FLOOR * mg * mm)
-       / (sgg / n - (1.0 - FDDM_SLOPE_FLOOR) * mg * mg + 1e-12);
+  return slope(sg, sm, sgg, sgm, P);
+}
+
+// block j past the tile: the column (j <= TY/2) or the row below, and back. one invocation sums its rows
+ivec2 past_block(int j) { return j <= TY/2 ? ivec2(TX/2, j) : ivec2(j - TY/2 - 1, TY/2); }
+int past_index(ivec2 q) { return q.x == TX/2 ? q.y : TY/2 + 1 + q.x; }
+vec3 slopes_past(int j, ivec2 O)
+{
+  const ivec2 q = 2*past_block(j);
+  vec3 sg = vec3(0.0), sm = vec3(0.0), sgg = vec3(0.0), sgm = vec3(0.0);
+  const bool col = q.x == TX;
+  [[unroll]] for(int dy = -RW; dy <= RW; dy++)
+  {
+    const int y = q.y + dy;
+    // the column's own sums, the tile's row sums, or the two rows below them
+    const bool below = y >= NSR - RW;
+    const int i = col ? XR + 12*(y + RW) : below ? XRR + 12*((y - (NSR - RW))*(TX/2) + q.x/2)
+                                               : 12*((y + RW)*(TX/2) + q.x/2);
+    vec3 v[4];
+    if(col || below) [[unroll]] for(int k = 0; k < 4; k++) v[k] = sX3(i + 3*k);
+    else             [[unroll]] for(int k = 0; k < 4; k++) v[k] = sS3(i + 3*k);
+    sg += GW[abs(dy)] * v[0]; sm += GW[abs(dy)] * v[1]; sgg += GW[abs(dy)] * v[2]; sgm += GW[abs(dy)] * v[3];
+  }
+  return slope(sg, sm, sgg, sgm, O + q);
 }
 
 // colour-line correction. the colour offset is smooth, so at colour edges it misses detail, and
@@ -390,7 +441,13 @@ vec3 colour_line(
 
   slope_rows(O, tid);
   barrier();
-  { // slopes into sB. the four invocations of a block are one subgroup quad
+  { // slopes into sB. the four invocations of a block are one subgroup quad. the blocks past the tile
+    // are read from the tile's row sums too, so before they're overwritten, into sE
+    if(tid < NPAST)
+    {
+      const vec3 e = slopes_past(tid, O);
+      [[unroll]] for(int k = 0; k < 3; k++) sE[XS + 3*tid + k] = floatBitsToUint(e[k]);
+    }
     const int s = int(gl_SubgroupID * gl_SubgroupSize + gl_SubgroupInvocationID), i = s / 4;
     const ivec2 q = 2*ivec2(i % (TX/2), i / (TX/2));
     const vec3 a = slopes(q, O + q, s % 4);
@@ -399,7 +456,7 @@ vec3 colour_line(
   }
   // then the guide, low-passed horizontally. the colour low-pass is cut to radius RW here, the full
   // one scored worse
-  for(int i = tid; i < GY*TX; i += NT)
+  for(int i = tid; i < (GY - 1)*TX; i += NT) // its last row isn't read
   {
     const int r = i / TX, x = i % TX;
     float acc = 0.0;
@@ -409,11 +466,13 @@ vec3 colour_line(
   }
   barrier();
 
-  // average the two nearest blocks' slopes, and take the guide's high pass h
-  const ivec2 qa = l / 2, qb = min(qa + (l & ivec2(1)), ivec2(TX/2 - 1, TY/2 - 1));
-  const int ia = 3*(qa.y*(TX/2) + qa.x), ib = 3*(qb.y*(TX/2) + qb.x);
-  const vec3 a = 0.5 * (uintBitsToFloat(uvec3(sB[ia], sB[ia+1], sB[ia+2]))
-                      + uintBitsToFloat(uvec3(sB[ib], sB[ib+1], sB[ib+2])));
+  // average the slopes of the pixel's block and the next one on odd coordinates, and take the
+  // guide's high pass h
+  const ivec2 qa = l / 2, qb = qa + (l & ivec2(1));
+  const int ia = 3*(qa.y*(TX/2) + qa.x);
+  const bool pb = qb.x == TX/2 || qb.y == TY/2;
+  const int ib = pb ? XS + 3*past_index(qb) : 3*(qb.y*(TX/2) + qb.x);
+  const vec3 a = 0.5 * (sS3(ia) + (pb ? sX3(ib) : sS3(ib)));
   float lp = 0.0, ls = 0.0;
   [[unroll]] for(int t = -RW; t <= RW; t++)
   {

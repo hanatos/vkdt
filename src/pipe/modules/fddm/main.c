@@ -25,6 +25,8 @@ _Static_assert(
     FDDM_CL_WORDS(FDDM_TX, FDDM_TY) <=
       FDDM_SB_WORDS(FDDM_TX, FDDM_TY, FDDM_XTRANS_NHF, FDDM_XTRANS_NK, FDDM_RE_XTRANS),
     "the colour-line step must fit the leak buffer");
+_Static_assert(FDDM_RW + FDDM_RG < FDDM_RE_BAYER + FDDM_RZ && FDDM_RW + FDDM_RG < FDDM_RE_XTRANS + FDDM_RZ,
+    "the guide of the slope blocks past the tile must stay inside the mosaic's border");
 _Static_assert(FDDM_TX % 2 == 0 && FDDM_TY % 2 == 0,
     "slopes on the even pixels, four invocations each");
 _Static_assert(3*FDDM_TX*FDDM_TY <= FDDM_SE_WORDS(FDDM_TX, FDDM_TY, FDDM_BAYER_NK, FDDM_RE_BAYER),
