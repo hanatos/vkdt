@@ -514,13 +514,17 @@ void store_separated(ivec2 P, ivec2 l, int tid, vec3 rgb)
   barrier();
   if(all(equal(l & 1, ivec2(0))) && all(lessThan(P/2, imageSize(img_half))))
   {
+    // average, then take the ratio. at an odd edge only pixels inside the image count.
     vec3 h = vec3(0.0);
+    float n = 0.0;
     [[unroll]] for(int t = 0; t < 4; t++)
     {
       const int i = tid + (t & 1) + (t >> 1) * TX;
+      if(any(greaterThanEqual(P + ivec2(t & 1, t >> 1), imageSize(img_lum)))) continue;
       h += vec3(uintBitsToFloat(sE[3*i]), uintBitsToFloat(sE[3*i+1]), uintBitsToFloat(sE[3*i+2]));
+      n += 1.0;
     }
-    h *= 0.25; // average first, then take the ratio
+    h /= n;
     imageStore(img_half, P/2, vec4(h.x, h.yz / max(h.x, Lf), 1));
   }
   if(any(greaterThanEqual(P, imageSize(img_lum)))) return;
