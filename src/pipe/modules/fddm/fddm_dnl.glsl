@@ -1,5 +1,5 @@
-// luminance: shrink scale 0 (L - n0) and scale 1 (n0 - n1) using the pilots' gains, and write the
-// output
+// luminance: shrink scale 0 (L - n0) and scale 1 (n0 - n1) with the pilots' gains and write
+// the output
 #include "fddm_dn.glsl"
 layout(local_size_x = FDDM_RTX, local_size_y = FDDM_RTY, local_size_z = 1) in;
 layout(set = 1, binding = 0) uniform sampler2D img_lum;
@@ -59,8 +59,7 @@ ivec2 noise_load(ivec2 O, int tid)
 // noise of the scale 0 and 1 details at q, from n0 and n1 there
 vec2 noise_at(ivec2 h0, ivec2 q, float n0, float n1)
 {
-  // pilots far past the image edge mirror back outside this block. they aren't used, but mustn't
-  // read past it
+  // unused pilots far past the image edge mirror back outside this block. clamp their reads to it
   const ivec2 h = clamp(q/2 - h0, ivec2(0), ivec2(HX - 1, HY - 1));
   const vec2 sd = sHC[h.y*HX + h.x];
   const int ph = mod6(q.y)*6 + mod6(q.x);

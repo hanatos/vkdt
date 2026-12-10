@@ -35,7 +35,7 @@
 #define FDDM_M(t, re) (FDDM_Z(t, re) + 2*FDDM_RZ)
 #define FDDM_G(t) ((t) + 2*FDDM_RW + 1)
 #define FDDM_MAX(a, b) ((a) > (b) ? (a) : (b))
-// no row padding: it pushed x-trans past 32 KB and made it 22% slower
+// no row padding: with it x-trans needs over 32 KB and its separation takes 50% longer
 #define FDDM_MS(tx, re) FDDM_M(tx, re)
 #define FDDM_SM_WORDS(tx, ty, re) (FDDM_M(ty, re)*FDDM_MS(tx, re))
 #define FDDM_GH_WORDS(tx, ty) (2*(FDDM_G(ty) + 2*FDDM_RG)*FDDM_G(tx))

@@ -35,7 +35,8 @@ _Static_assert(
     FDDM_SEP_BYTES(FDDM_XTRANS_NHF, FDDM_XTRANS_NK, FDDM_RE_XTRANS) <= 32768 &&
     FDDM_SEP_BYTES(FDDM_BAYER_NHF, FDDM_BAYER_NK, FDDM_RE_BAYER) <= 32768,
     "the separation must fit in 32 KB of shared memory: "
-    "some gpus have no more, and beyond it intel lunar lake runs 22% slower");
+    "some gpus have no more, and beyond it the x-trans separation "
+    "takes 50% longer on intel lunar lake");
 
 int init(dt_module_t *mod)
 {

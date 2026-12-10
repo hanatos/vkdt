@@ -19,7 +19,7 @@ layout(push_constant, std140) uniform push_t { int dn; } push;
 #define KR 61                    // radius of the 1d kernels
 #define KB 2                     // index of the pyramid's first kernel, the 2x2 box
 #define NT ((3*NK + 3)/4)        // texels of the flat-field tables
-// keeps shared memory below 32k: no subgroup ops, and sP holds the 1d kernels first, the sums later
+// below 32k shared memory without subgroup ops. sP holds the 1d kernels first, then the sums
 shared vec4  sT[36*2*NT];        // flat-field tables of the 36 phases, real then imaginary
 shared float sX[36*NTAP];        // weights of L, S or T per phase and tap (first: the leak energy)
 shared float sW[NK];             // leak weights
@@ -174,8 +174,7 @@ void kernels(int tid)
   }
 }
 
-// weights of the copies on a flat field: their gain over the leak energy that noise causes at mid
-// grey
+// weights of the copies on a flat field: their gain over the leak energy of noise at level 0.1
 void leak_weights(int tid)
 {
   const vec3 vm = params.wb.rgb * params.wb.rgb *
@@ -257,10 +256,10 @@ float cp(int j, int pr, ivec2 par, ivec2 d)
 }
 float cf(int pr, ivec2 d) { return sCf[pr][d.x] * sCf[pr][d.y]; }
 
-// variance of every scale of channel ch, into sF: add up the photosite covariance at each lag,
-// weighted by the correlation of that scale's detail kernel. the pyramid sits on even pixels and
-// its box makes the kernels lopsided, so this goes per parity of the first tap. lag -l is lag l
-// with the parities of l's odd axes swapped, so half the lags will do
+// variance of every scale of channel ch into sF, from the photosite covariance at each lag
+// weighted by the correlation of that scale's detail kernel. the pyramid's box makes its kernels
+// lopsided, so this goes per parity of the first tap. lag -l is lag l with the parities of its odd
+// axes swapped, so half the lags will do.
 void covariance(int tid, int ch)
 {
   vec3 acc[NP+1];
@@ -354,7 +353,7 @@ void main()
     imageStore(img_out, p + ivec2(6*FDDM_TAB_NL0, 0), vec4(nl0, 0));
     imageStore(img_out, p + ivec2(6*FDDM_TAB_NL1, 0), vec4(dn ? sF[0][NP] : vec3(0.0), 0));
     [[unroll]] for(int j = 0; j < FDDM_DN_NP; j++)
-    { // past NP, a quarter per scale: within 2% of white noise there
+    { // past NP, a quarter per scale as for white noise: within 2.5% of the exact value
       const float f = j < NP ? 1.0 : exp2(-2.0*float(j - NP + 1));
       const int k = min(j, NP - 1);
       const vec3 nl = dn ? f * sF[0][k] : vec3(0.0);

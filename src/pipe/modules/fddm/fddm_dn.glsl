@@ -1,29 +1,23 @@
-// shared parts of the denoising. colour is (L, S - 1, D) with S = (r/L + b/L)/2 and D = (r/L -
-// b/L)/2
+// shared parts of the denoising. colour is (L, S - 1, D) with S = (r/L + b/L)/2 and
+// D = (r/L - b/L)/2
 #include "fddm.glsl"
 // the repaired value in flagged blocks, the separation's elsewhere
 #define FDDM_PATCHED(flag, a, b, q) (texelFetch(flag, (q)/FDDM_FB, 0).x > 0.5 ? texelFetch(b, q, 0) : texelFetch(a, q, 0))
 
-// tuned on real x-e5 photos at iso 125 to 12800 (x-trans), scored against their own 3x3 block
-// averages. on bayer, halving or doubling the lambdas, the protection or the luminance edge moves
-// less than 0.1 dB
-#define DN_LAMBDA_L    1.0  // luminance, first estimate's wiener lambda. 2 wins 0.1 dB at
-                            // lumadn 0.5 but loses 0.5 dB at lumadn 1
-#define DN_LAMBDA_C    3.0  // colour, first estimate. best of 2, 3 and 4
-#define DN_LAMBDA_C2   5.0  // colour, second pass. anything from 1 to 8 does the same
-#define DN_PROTECT    32.0  // keep colour where luminance detail beats sqrt(DN_PROTECT) noise
-                            // deviations. 16 is worse, up to 512 does the same, 32 looked
-                            // best on a night shot
-#define DN_PROTECT_MAX 0.5  // but at most halfway, or neutral detail gets false colour
-#define DN_EDGE_L      6.0  // edge-avoiding blur: a luminance step this many noise deviations
-                            // big is an edge (4 to 8 does the same)
-#define DN_EDGE_L_MIN  0.2  // or this fraction of the luminance if that's larger, so clean
-                            // images stay as they are
+// tuned on x-e5 photos at iso 125 to 12800 against their own 3x3 block averages. on bayer,
+// halving or doubling the lambdas, the protection or the luminance edge changes less than 0.1 dB.
+#define DN_LAMBDA_L    1.0  // wiener lambda of the luminance pilot, beats 2 at lumadn 1
+#define DN_LAMBDA_C    3.0  // colour pilot, best of 2 to 4
+#define DN_LAMBDA_C2   5.0  // colour second pass, the same from 1 to 8
+#define DN_PROTECT    32.0  // keep colour where luminance detail exceeds sqrt(DN_PROTECT) noise
+                            // deviations. 16 is worse, 32 to 512 the same
+#define DN_PROTECT_MAX 0.5  // at most halfway, more gives neutral detail false colour
+#define DN_EDGE_L      6.0  // luminance edge at this many noise deviations. 4 to 8 the same
+#define DN_EDGE_L_MIN  0.2  // at least this fraction of L, which leaves clean images alone
 #define DN_EDGE_C      5.0  // same for colour steps
 
-// noise of the separation, read from its tables. dot these with the photosite variance of each
-// colour to get the variance of L, S or D, at full resolution and on the colour pyramid at scale j
-// > 0
+// noise of the separation, read from its tables. dot these with each colour's photosite variance
+// to get the variance of L, S or D at full resolution and on the colour pyramid at scale j > 0
 vec3 dn_nl0(sampler2D tab, ivec2 p)
 {
   return texelFetch(tab, ivec2(mod6(p.x) + 6*FDDM_TAB_NL0, mod6(p.y)), 0).rgb;
@@ -141,7 +135,7 @@ vec2 dn_halfcol(sampler2D img, ivec2 p)
 // wiener gain
 float dn_gainl(float m2, float n2L, bool pilot)
 {
-  // second pass: lambda 1, the grain looked more even than at 0.5
+  // second pass: lambda 1, more even grain than 0.5
   if(pilot) return m2 / max(m2 + n2L, 1e-20);
   const float s0 = max(m2 - n2L, 0.0);
   return s0 / max(s0 + DN_LAMBDA_L*DN_LAMBDA_L * n2L, 1e-20);

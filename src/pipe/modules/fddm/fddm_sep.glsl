@@ -46,8 +46,8 @@ layout(push_constant, std140) uniform push_t { int sep; } push;
 #endif
 
 #define CH 2                    // columns per invocation in the leak smoothing
-// columns per invocation in the row demodulation, the fastest of 1 to 6 on intel lunar lake. on
-// x-trans 3 is the fewest that does every row in one round of the workgroup
+// columns per invocation in the row demodulation, the fastest of 1 to 6. x-trans needs 3 to do
+// every row in one round of the workgroup
 #ifdef FDDM_XTRANS
 #define CHD 3
 #else
@@ -439,8 +439,8 @@ vec3 colour_line(
       else           [[unroll]] for(int k = 0; k < 3; k++) sB[i + k] = floatBitsToUint(a[k]);
     }
   }
-  // then the guide, low-passed horizontally. the colour low-pass is cut to radius RW here, the full
-  // one scored worse
+  // then the guide, low-passed horizontally. the colour low-pass cut to radius RW scores better
+  // than the full one
   for(int i = tid; i < (GY - 1)*TX; i += NT) // its last row isn't read
   {
     const int r = i / TX, x = i % TX;
@@ -540,8 +540,7 @@ void main()
   smooth_leak_rows(tid);
   barrier();
 
-  // colour offsets from the leak-weighted copies, and L as the photosite minus its own colour's
-  // offset
+  // colour offsets from the leak-weighted copies, L as the photosite minus its colour's offset
   float wt[NK];
   carrier_weights(l, wt);
   const vec3 D = offsets(R, wt);
