@@ -65,15 +65,20 @@ float ncdf(float t)
   return t >= 0.0 ? 1.0 - 0.5*e : 0.5*e;
 }
 // true mean mu of a photosite whose mean after clipping at black is m = mu P(mu/s) + s p(mu/s).
-// 6 newton steps reach 1e-3 sigma. P >= 0.02 bounds the step where m barely moves.
+// m rises with mu, so newton steps stay inside a bracket and bisect where they would leave it. 10
+// steps reach 2e-4 sigma from -3 sigma up on the x-e5 profiles.
 float dn_unclip1(float m)
 {
-  float mu = m;
-  for(int i = 0; i < 6; i++)
+  const float a = params.noise.x, b = params.noise.y;
+  float lo = -4.0*sqrt(max(a, 1e-12)), hi = m, mu = m; // clipping only raises the mean
+  for(int i = 0; i < 10; i++)
   {
-    const float s = sqrt(max(params.noise.x + params.noise.y * max(mu, 0.0), 1e-12)), t = mu / s;
-    const float P = ncdf(t);
-    mu = max(mu - (mu*P + s*0.3989422804*exp(-0.5*t*t) - m) / max(P, 0.02), -4.0*s);
+    const float s = sqrt(max(a + b * max(mu, 0.0), 1e-12)), t = mu / s;
+    const float P = ncdf(t), p = 0.3989422804*exp(-0.5*t*t);
+    const float f = mu*P + s*p - m;
+    if(f > 0.0) hi = mu; else lo = mu;
+    const float nx = mu - f / max(P + (mu > 0.0 ? 0.5*b/s*p : 0.0), 1e-30);
+    mu = nx >= lo && nx <= hi ? nx : 0.5*(lo + hi);
   }
   return mu;
 }
