@@ -139,7 +139,7 @@ static inline void render_perf_overlay()
 }
 
 static inline int
-dt_gui_widget_is_visible(int modid, int parid)
+dt_gui_widget_in_active_tab(int modid, int parid)
 {
   const dt_ui_param_t *param = vkdt.graph_dev.module[modid].so->param[parid];
   if(!param) return 0;
@@ -148,11 +148,26 @@ dt_gui_widget_is_visible(int modid, int parid)
     int tab = dt_module_param_int(vkdt.graph_dev.module + modid, param->widget.tabid)[0];
     if(param->widget.tab != tab) return 0;
   }
+  return 1;
+}
+
+static inline int
+dt_gui_widget_group_visible(int modid, int parid)
+{
+  const dt_ui_param_t *param = vkdt.graph_dev.module[modid].so->param[parid];
+  if(!param) return 0;
   if(param->widget.grpid == -1) return 1;
   int grpval = dt_module_param_int(vkdt.graph_dev.module + modid, param->widget.grpid)[0];
   if(param->widget.grp <  100 && grpval != param->widget.grp) return 0;
   if(param->widget.grp >= 100 && grpval == param->widget.grp - 100) return 0;
-  return dt_gui_widget_is_visible(modid, param->widget.grpid);
+  return dt_gui_widget_group_visible(modid, param->widget.grpid);
+}
+
+static inline int
+dt_gui_widget_is_visible(int modid, int parid)
+{
+  return dt_gui_widget_in_active_tab(modid, parid) &&
+         dt_gui_widget_group_visible(modid, parid);
 }
 
 static inline void
@@ -162,8 +177,10 @@ render_darkroom_widget(int modid, int parid, int is_fav_menu)
   if(!param) return;
   struct nk_context *ctx = &vkdt.ctx;
 
-  // skip if group or any parent group mode does not match:
-  if(!dt_gui_widget_is_visible(modid, parid)) return;
+  // normal module ui respects active tab and group mode
+  // favourites flat across tabs, but follow group mode
+  if(is_fav_menu ? !dt_gui_widget_group_visible(modid, parid)
+                 : !dt_gui_widget_is_visible(modid, parid)) return;
 
 #define CONTEXTMENU(rect) \
   { struct nk_vec2 cm_sz_ = {(rect).w, (rect).w};\
@@ -1067,7 +1084,7 @@ render_darkroom_widget(int modid, int parid, int is_fav_menu)
     // full manual control over parameter using the slider:
     RESETBLOCK
     struct nk_rect bounds = nk_widget_bounds(ctx);
-    nk_tab_property(float, ctx, "#", -360.0f, val, 360.0f, 
+    nk_tab_property(float, ctx, "#", -360.0f, val, 360.0f,
           (360.0f)/100.0,
           (360.0f)/(0.6*vkdt.state.center_wd));
     CONSUME_SCROLL(bounds, *val, -360.0f, 360.0f, (360.0f - (-360.0f)) / 100.0f);
@@ -1661,7 +1678,7 @@ static inline void render_darkroom_widgets(
     ((struct nk_user_font *)ctx->style.font)->height = vkdt.style.fontsize;
     // bit of a crazy dance to avoid double accounting for clicks on combo boxes that just closed above us:
     const struct nk_input *in = (ctx->current->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
-    if(in && nk_input_is_mouse_hovering_rect(in, box) && 
+    if(in && nk_input_is_mouse_hovering_rect(in, box) &&
         nk_input_has_mouse_click_in_button_rect(in, NK_BUTTON_LEFT, box) &&
         nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT))
     {
@@ -1704,7 +1721,7 @@ static inline void render_darkroom_widgets(
   if(active) nk_style_pop_color(&vkdt.ctx);
   // bit of a crazy dance to avoid double accounting for clicks on combo boxes that just closed above us:
   const struct nk_input *in = (vkdt.ctx.current->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
-  if(in && nk_input_is_mouse_hovering_rect(in, bound) && 
+  if(in && nk_input_is_mouse_hovering_rect(in, bound) &&
       nk_input_has_mouse_click_in_button_rect(in, NK_BUTTON_LEFT, bound) &&
       nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT))
   {
@@ -1901,7 +1918,7 @@ render_darkroom_modals()
         }
         if(buf[s-1] == '\n') buf[s-1] = 0;
       }
-    
+
       const float row_height = vkdt.ctx.style.font->height + 2 * vkdt.ctx.style.tab.padding.y;
       if(ok == 0)
       {
