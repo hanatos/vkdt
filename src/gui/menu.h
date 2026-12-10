@@ -1181,8 +1181,8 @@ dt_menu_keyboard(
 
   int child_cnt = dt_menu_ensure_children(m);
 
-  if(key == GLFW_KEY_UP)   { if(m->cursor > 0) m->cursor--; return 1; }
-  if(key == GLFW_KEY_DOWN) { if(m->cursor < child_cnt - 1) m->cursor++; return 1; }
+  if(key == GLFW_KEY_UP)   { if(m->cursor > 0) m->cursor--; else m->cursor = child_cnt - 1; return 1; }
+  if(key == GLFW_KEY_DOWN) { if(m->cursor < child_cnt - 1) m->cursor++; else m->cursor = 0; return 1; }
   if(key == GLFW_KEY_ENTER || key == GLFW_KEY_RIGHT)
   {
     if(m->cursor >= 0 && m->cursor < child_cnt)
@@ -1239,9 +1239,9 @@ dt_menu_gamepad(dt_menu_t *m, hk_t *hk, int hk_cnt,
   int child_cnt = dt_menu_ensure_children(m);
 
   if(GP_PRESSED(GLFW_GAMEPAD_BUTTON_DPAD_UP))
-  { if(m->cursor > 0) m->cursor--; return 1; }
+  { if(m->cursor > 0) m->cursor--; else m->cursor = child_cnt - 1; return 1; }
   if(GP_PRESSED(GLFW_GAMEPAD_BUTTON_DPAD_DOWN))
-  { if(m->cursor < child_cnt - 1) m->cursor++; return 1; }
+  { if(m->cursor < child_cnt - 1) m->cursor++; else m->cursor = 0; return 1; }
   { // fast scroll with left stick
   const float sensitivity = vkdt.wstate.delta_time * dt_rc_get_float(&vkdt.rc, "gui/joystick_sensitivity", 1.0f);
   float ay = curr->axes[GLFW_GAMEPAD_AXIS_LEFT_Y];
