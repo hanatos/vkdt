@@ -1,6 +1,7 @@
 #pragma once
 #include "core/threads.h"
 #include <stdint.h>
+#include <string.h>
 
 // wrapper for potential different backends
 
