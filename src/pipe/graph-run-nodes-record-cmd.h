@@ -44,8 +44,6 @@ record_command_buffer(dt_graph_t *graph, dt_node_t *node, int runflag)
   // clear the force upload flag, we are done:
   if(node->force_upload == 2) node->force_upload = 0;
 
-  // TODO: extend the runflag to only switch on modules *after* cached input/changed parameters
-
   // special case for end of pipeline and thumbnail creation:
   if(graph->thumbnail_image &&
       node->name         == dt_token("thumb") &&
