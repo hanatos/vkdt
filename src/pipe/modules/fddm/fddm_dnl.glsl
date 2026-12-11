@@ -1,5 +1,5 @@
-// luminance: shrink scale 0 (L - n0) and scale 1 (n0 - n1) using the pilots' gains, and write the
-// output
+// luminance: shrink scale 0 (L - n0) and scale 1 (n0 - n1) with the pilots' gains and write
+// the output
 #include "fddm_dn.glsl"
 layout(local_size_x = FDDM_RTX, local_size_y = FDDM_RTY, local_size_z = 1) in;
 layout(set = 1, binding = 0) uniform sampler2D img_lum;
@@ -10,6 +10,9 @@ layout(set = 1, binding = 4) uniform sampler2D img_col;
 layout(set = 1, binding = 5) uniform sampler2D img_coarse;
 layout(set = 1, binding = 6) uniform writeonly restrict image2D img_out;
 layout(set = 1, binding = 7) uniform sampler2D img_tab;
+layout(set = 1, binding = 8) uniform sampler2D img_flag;
+layout(set = 1, binding = 9) uniform sampler2D img_lump;
+layout(set = 1, binding = 10) uniform sampler2D img_colp;
 
 #define R  FDDM_DNR
 #define TX FDDM_RTX
@@ -56,21 +59,15 @@ ivec2 noise_load(ivec2 O, int tid)
 // noise of the scale 0 and 1 details at q, from n0 and n1 there
 vec2 noise_at(ivec2 h0, ivec2 q, float n0, float n1)
 {
-  // pilots far past the image edge mirror back outside this block. they aren't used, but mustn't
-  // read past it
+  // unused pilots far past the image edge mirror back outside this block. clamp their reads to it
   const ivec2 h = clamp(q/2 - h0, ivec2(0), ivec2(HX - 1, HY - 1));
-  const vec3 ra = max(dn_ratios(sHC[h.y*HX + h.x]), vec3(0.0));
+  const vec2 sd = sHC[h.y*HX + h.x];
   const int ph = mod6(q.y)*6 + mod6(q.x);
-  // dn_var without its clamps, they never trigger here
+  // dn_var with the read noise part precomputed
   if(params.noise.x >= 0.0 && params.noise.y >= 0.0)
     return vec2(sNA[ph], sNA[36]) + params.noise.y *
-           vec2(max(n0, 1e-4) * dot(sNL[ph], ra), max(n1, 1e-4) * dot(sNL[36], ra));
-  const vec3 wb2 = params.wb.rgb * params.wb.rgb;
-  const vec3 b0 = params.noise.y * max(n0, 1e-4) * ra / params.wb.rgb;
-  const vec3 b1 = params.noise.y * max(n1, 1e-4) * ra / params.wb.rgb;
-  const vec3 v0 = wb2 * max(params.noise.x + b0, vec3(0.0));
-  const vec3 v1 = wb2 * max(params.noise.x + b1, vec3(0.0));
-  return vec2(dot(sNL[ph] / params.wb.rgb, v0), dot(sNL[36] / params.wb.rgb, v1));
+           vec2(dot(sNL[ph], max(dn_levels(n0, sd), vec3(0.0))), dot(sNL[36], max(dn_levels(n1, sd), vec3(0.0))));
+  return vec2(dot(sNL[ph] / params.wb.rgb, dn_var(vec3(n0, sd))), dot(sNL[36] / params.wb.rgb, dn_var(vec3(n1, sd))));
 }
 
 vec2 gains(vec2 m2, vec2 n2, bool pilot)
@@ -87,7 +84,7 @@ void main()
   {
     const ivec2 q = dn_mirror(O - 2*R + ivec2(i % AX, i / AX), size);
     const float n0 = texelFetch(img_n0, q, 0).x;
-    const vec2 d = vec2(texelFetch(img_lum, q, 0).x - n0, n0 - texelFetch(img_n1, q, 0).x);
+    const vec2 d = vec2(FDDM_PATCHED(img_flag, img_lum, img_lump, q).x - n0, n0 - texelFetch(img_n1, q, 0).x);
     sD[i] = d * d;
   }
   const ivec2 cb = dn_coarse_load(img_coarse, O, 0.5, tid);
@@ -103,7 +100,7 @@ void main()
     m2 /= float((2*R+1)*(2*R+1));
     const ivec2 q = dn_mirror(O - R + a, size);
     const float n0 = texelFetch(img_n0, q, 0).x, n1 = texelFetch(img_n1, q, 0).x;
-    const vec2 d = vec2(texelFetch(img_lum, q, 0).x - n0, n0 - n1);
+    const vec2 d = vec2(FDDM_PATCHED(img_flag, img_lum, img_lump, q).x - n0, n0 - n1);
     const vec2 g = gains(m2, noise_at(h0, q, n0, n1), false) * d;
     sD[i] = g * g;
   }
@@ -118,11 +115,12 @@ void main()
   [[unroll]] for(int t = 0; t <= 2*R; t++) m2 += sH[(l.y + t)*TX + l.x];
   m2 /= float((2*R+1)*(2*R+1));
 
-  const float L  = texelFetch(img_lum, p, 0).x;
+  const float L  = FDDM_PATCHED(img_flag, img_lum, img_lump, p).x;
   const float n0 = texelFetch(img_n0, p, 0).x, n1 = texelFetch(img_n1, p, 0).x;
   const vec2 gd = gains(m2, noise_at(h0, p, n0, n1), true) * vec2(L - n0, n0 - n1);
-  const vec3 crs = dn_coarse_tile(cb, p, 0.5);
-  const float Lo = max(mix(L, gd.x + gd.y + n1 + crs.x, params.dn.x), 0.0);
-  const vec2 sd = mix(texelFetch(img_col, p, 0).xy, crs.yz, params.dn.y);
+  const vec4 crs = dn_coarse_tile(cb, p, 0.5);
+  // the shadow brightness correction follows the denoising blend
+  const float Lo = max(mix(L, gd.x + gd.y + n1 + crs.x + crs.w, params.dn.x), 0.0);
+  const vec2 sd = mix(FDDM_PATCHED(img_flag, img_col, img_colp, p).xy, crs.yz, params.dn.y);
   imageStore(img_out, p, vec4(Lo * dn_ratios(sd) / params.wb.rgb, 1));
 }

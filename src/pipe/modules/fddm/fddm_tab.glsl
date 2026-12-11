@@ -1,8 +1,8 @@
 // the per-frame tables for the separation, FDDM_TAB_N texels per pattern phase. with denoising also
-// the noise of each a-trous scale: how much of each colour's photosite variance ends up in L, S and
-// T, worked out from the separation's weights on a flat field. this leaves out the colour line,
-// which on pure noise lowers L at scale 0 by about 6% (a third at some phases) and changes the rest
-// by less than 4%
+// the noise of each a-trous scale: how much of each colour's photosite variance ends up in L, S, T,
+// the low-passed L and its covariances, from the separation's weights on a flat field. the colour
+// line is left out. on pure noise it lowers L's noise at scale 0 by about 6% (a third at some
+// phases) and changes the rest by under 4%.
 #include "fddm.glsl"
 
 layout(local_size_x = 16, local_size_y = 32, local_size_z = 1) in; // one workgroup
@@ -19,13 +19,14 @@ layout(push_constant, std140) uniform push_t { int dn; } push;
 #define KR 61                    // radius of the 1d kernels
 #define KB 2                     // index of the pyramid's first kernel, the 2x2 box
 #define NT ((3*NK + 3)/4)        // texels of the flat-field tables
-// keeps shared memory below 32k: no subgroup ops, and sP holds the 1d kernels first, the sums later
+// below 32k shared memory without subgroup ops. sP holds the 1d kernels first, then the sums
 shared vec4  sT[36*2*NT];        // flat-field tables of the 36 phases, real then imaginary
 shared float sX[36*NTAP];        // weights of L, S or T per phase and tap (first: the leak energy)
 shared float sW[NK];             // leak weights
 shared float sCp[NP][4][2][NL];  // pyramid kernel correlations aa, ab, ba, bb, per tap parity
 shared float sCf[3][NL];         // full resolution scale 1: aa, ab, bb
-shared vec3  sF[5][NP+1];        // pyramid L, S, T, L + S, L + T at scales 1..NP; full res at [NP]
+shared vec3  sF[6][NP+1];        // L, S, T, Llp, Llp + S, Llp + T at scales 1..NP, full res at [NP]
+shared vec3  sDC[36];            // ripple of the low-passed mosaic per phase
 // the 1d kernels: the full resolution blurs for scales 1 and 2 (b3 with holes 1 and 2), then the
 // pyramid's (a 2x2 box down to half resolution, then b3 with holes 2, 4, ...)
 #define NKER (KB + NP + 1)
@@ -173,8 +174,7 @@ void kernels(int tid)
   }
 }
 
-// weights of the copies on a flat field: their gain over the leak energy that noise causes at mid
-// grey
+// weights of the copies on a flat field: their gain over the leak energy of noise at level 0.1
 void leak_weights(int tid)
 {
   const vec3 vm = params.wb.rgb * params.wb.rgb *
@@ -219,10 +219,13 @@ void channel_weights(int tid, int ch)
     carrier_taps(a, d, z);
     float x[NK];
     [[unroll]] for(int k = 0; k < NK; k++) x[k] = z[k].x;
-    // L, S, T, then L + S and L + T for the covariances
+    // L, S, T, then Llp, Llp + S and Llp + T for the covariances
     const vec2 st = carriers_st(x, wt);
-    const float vl = (d == ivec2(0) ? 1.0 : 0.0) - dot(offs(st.x, st.y), onehot(colour(a.x, a.y)));
-    sX[i] = ch == 0 ? vl : ch == 1 ? st.x : ch == 2 ? st.y : vl + (ch == 3 ? st.x : st.y);
+    const vec3 vd = offs(st.x, st.y);
+    const float vl = (d == ivec2(0) ? 1.0 : 0.0) - dot(vd, onehot(colour(a.x, a.y)));
+    // low-passed L: the low-passed mosaic minus its ripple times L + D, as in the separation
+    const float vlp = gz(abs(d.x)) * gz(abs(d.y)) - dot(sDC[a.y*6 + a.x], vl + vd);
+    sX[i] = ch == 0 ? vl : ch == 1 ? st.x : ch == 2 ? st.y : vlp + (ch == 4 ? st.x : ch == 5 ? st.y : 0.0);
   }
 }
 
@@ -253,10 +256,10 @@ float cp(int j, int pr, ivec2 par, ivec2 d)
 }
 float cf(int pr, ivec2 d) { return sCf[pr][d.x] * sCf[pr][d.y]; }
 
-// variance of every scale of channel ch, into sF: add up the photosite covariance at each lag,
-// weighted by the correlation of that scale's detail kernel. the pyramid sits on even pixels and
-// its box makes the kernels lopsided, so this goes per parity of the first tap. lag -l is lag l
-// with the parities of l's odd axes swapped, so half the lags will do
+// variance of every scale of channel ch into sF, from the photosite covariance at each lag
+// weighted by the correlation of that scale's detail kernel. the pyramid's box makes its kernels
+// lopsided, so this goes per parity of the first tap. lag -l is lag l with the parities of its odd
+// axes swapped, so half the lags will do.
 void covariance(int tid, int ch)
 {
   vec3 acc[NP+1];
@@ -291,11 +294,13 @@ void covariance(int tid, int ch)
       const ivec2 par = ivec2(pm & 1, pm >> 1);
       [[unroll]] for(int j = 0; j < NP; j++)
         acc[j] += r * (cp(j, 0, par, d) - cp(j, 1, par, d) - cp(j, 2, par, d) + cp(j, 3, par, d));
-      acc[NP] += r * 0.25 * (cf(0, d) - 2.0 * cf(1, d) + cf(2, d));
+      // at full res only L's scale 1 is used
+      if(ch == 0) acc[NP] += r * 0.25 * (cf(0, d) - 2.0 * cf(1, d) + cf(2, d));
     }
   }
   [[unroll]] for(int j = 0; j <= NP; j++)
   { // add up over all invocations
+    if(j == NP && ch != 0) continue;
     barrier();
     if(tid >= NI/2) [[unroll]] for(int c = 0; c < 3; c++) sP[3*(tid - NI/2) + c] = acc[j][c];
     barrier();
@@ -324,6 +329,7 @@ void main()
       sT[tid*2*NT + i]      = tab[FDDM_TAB_RE + i];
       sT[tid*2*NT + NT + i] = tab[FDDM_TAB_IM + i];
     }
+    sDC[tid] = tab[FDDM_TAB_DC].rgb;
     [[unroll]] for(int i = 0; i < FDDM_TAB_NL0; i++) imageStore(img_out, p + ivec2(6*i, 0), tab[i]);
   }
   vec3 nl0 = vec3(0.0);
@@ -331,7 +337,7 @@ void main()
   {
     kernels(tid);
     leak_weights(tid);
-    for(int ch = 0; ch < 5; ch++) // L, S, T, L + S, L + T
+    for(int ch = 0; ch < 6; ch++)
     {
       barrier();
       channel_weights(tid, ch);
@@ -347,7 +353,7 @@ void main()
     imageStore(img_out, p + ivec2(6*FDDM_TAB_NL0, 0), vec4(nl0, 0));
     imageStore(img_out, p + ivec2(6*FDDM_TAB_NL1, 0), vec4(dn ? sF[0][NP] : vec3(0.0), 0));
     [[unroll]] for(int j = 0; j < FDDM_DN_NP; j++)
-    { // past NP, a quarter per scale: within 2% of white noise there
+    { // past NP, a quarter per scale as for white noise: within 2.5% of the exact value
       const float f = j < NP ? 1.0 : exp2(-2.0*float(j - NP + 1));
       const int k = min(j, NP - 1);
       const vec3 nl = dn ? f * sF[0][k] : vec3(0.0);
@@ -356,11 +362,13 @@ void main()
       imageStore(img_out, p + ivec2(6*(FDDM_TAB_NLP + j), 0), vec4(nl, 0));
       imageStore(img_out, p + ivec2(6*(FDDM_TAB_NS  + j), 0), vec4(ns, 0));
       imageStore(img_out, p + ivec2(6*(FDDM_TAB_NT  + j), 0), vec4(nt, 0));
-      // cov(S/2, L) = (var(L + S) - var(L) - var(S)) / 4, same for T
-      const vec3 cs = dn ? f * 0.25 * (sF[3][k] - sF[0][k] - sF[1][k]) : vec3(0.0);
-      const vec3 ct = dn ? f * 0.25 * (sF[4][k] - sF[0][k] - sF[2][k]) : vec3(0.0);
-      imageStore(img_out, p + ivec2(6*(FDDM_TAB_NCS + j), 0), vec4(cs, 0));
-      imageStore(img_out, p + ivec2(6*(FDDM_TAB_NCT + j), 0), vec4(ct, 0));
+      // low-passed L and its covariance with S/2: (var(Llp + S) - var(Llp) - var(S)) / 4
+      const vec3 nlp = dn ? f * sF[3][k] : vec3(0.0);
+      const vec3 csl = dn ? f * 0.25 * (sF[4][k] - sF[3][k] - sF[1][k]) : vec3(0.0);
+      const vec3 ctl = dn ? f * 0.25 * (sF[5][k] - sF[3][k] - sF[2][k]) : vec3(0.0);
+      imageStore(img_out, p + ivec2(6*(FDDM_TAB_NLLP + j), 0), vec4(nlp, 0));
+      imageStore(img_out, p + ivec2(6*(FDDM_TAB_NCSL + j), 0), vec4(csl, 0));
+      imageStore(img_out, p + ivec2(6*(FDDM_TAB_NCTL + j), 0), vec4(ctl, 0));
     }
   }
 }

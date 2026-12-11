@@ -1,5 +1,5 @@
 MOD_DEPS=pipe/modules/fddm/fddm.h
-FDDM_GLSL_DEPS=pipe/modules/fddm/fddm.h pipe/modules/fddm/fddm.glsl pipe/modules/fddm/fddm_sep.glsl pipe/modules/fddm/fddm_tab.glsl pipe/modules/fddm/fddm_dn.glsl pipe/modules/fddm/fddm_dnb.glsl pipe/modules/fddm/fddm_dnh.glsl pipe/modules/fddm/fddm_dns.glsl pipe/modules/fddm/fddm_dnu.glsl pipe/modules/fddm/fddm_dnl.glsl
+FDDM_GLSL_DEPS=pipe/modules/fddm/fddm_fix.glsl pipe/modules/fddm/fddm.h pipe/modules/fddm/fddm.glsl pipe/modules/fddm/fddm_sep.glsl pipe/modules/fddm/fddm_tab.glsl pipe/modules/fddm/fddm_dn.glsl pipe/modules/fddm/fddm_dnb.glsl pipe/modules/fddm/fddm_dnh.glsl pipe/modules/fddm/fddm_dns.glsl pipe/modules/fddm/fddm_dnu.glsl pipe/modules/fddm/fddm_dnl.glsl
 pipe/modules/fddm/fddm_x.comp.spv: $(FDDM_GLSL_DEPS)
 pipe/modules/fddm/fddm_xt.comp.spv: $(FDDM_GLSL_DEPS)
 pipe/modules/fddm/fddm_b.comp.spv: $(FDDM_GLSL_DEPS)
@@ -14,3 +14,7 @@ pipe/modules/fddm/fddm_bdu.comp.spv: $(FDDM_GLSL_DEPS)
 pipe/modules/fddm/fddm_bdb.comp.spv: $(FDDM_GLSL_DEPS)
 pipe/modules/fddm/fddm_xdl.comp.spv: $(FDDM_GLSL_DEPS)
 pipe/modules/fddm/fddm_bdl.comp.spv: $(FDDM_GLSL_DEPS)
+pipe/modules/fddm/fddm_xf.comp.spv: $(FDDM_GLSL_DEPS)
+pipe/modules/fddm/fddm_bf.comp.spv: $(FDDM_GLSL_DEPS)
+pipe/modules/fddm/fddm_xg.comp.spv: $(FDDM_GLSL_DEPS)
+pipe/modules/fddm/fddm_bg.comp.spv: $(FDDM_GLSL_DEPS)

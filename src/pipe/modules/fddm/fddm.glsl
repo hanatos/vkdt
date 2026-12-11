@@ -1,11 +1,8 @@
 #extension GL_EXT_control_flow_attributes : enable
-#extension GL_KHR_shader_subgroup_basic : enable
-#extension GL_KHR_shader_subgroup_quad : enable
 #include "fddm.h"
 
 layout(std140, set = 0, binding = 1) uniform params_t
 {
-  ivec4 flags;     // x: colour line
   vec4  wb;
   vec4  gz0, gz1;
   vec4  noise;
@@ -27,7 +24,8 @@ const vec3 W = vec3(2.0, 5.0, 2.0)/9.0;
 const int  HF[NH]    = int[NH](0, 1, 2, 3);
 const bool HREAL[NH] = bool[NH](true, false, false, true);
 const int  HOFF[NH]  = int[NH](0, 1, 3, 5);
-// per carrier: HF index, conjugate, fy, 1/b_k, |b_k|^2, group
+// per carrier: HF index, conjugate, fy, 1/b_k, |b_k|^2 and group. a copy's noise goes as
+// 1/|b_k|^2.
 #define NK FDDM_XTRANS_NK
 const int  KH[NK]    = int[NK](2, 3, 0, 2, 2, 1);
 const bool KCONJ[NK] = bool[NK](false, false, false, false, true, false);
@@ -55,6 +53,16 @@ const float KGAIN[NK] = float[NK](0.0625, 0.0625, 0.25);
 const int  KG[NK]    = int[NK](1, 1, 0);
 const bool KREAL = true;
 #endif
+// colour is a ratio to L floored at the read noise, so it fades to grey in the dark. 1e-4 for
+// profiles without read noise, the x-e5's read noise at iso 250
+float lum_floor() { return max(sqrt(max(params.noise.x, 0.0)) * dot(W, params.wb.rgb), 1e-4); }
+
+// mirror at the image edges, and clamp what small images still read outside
+ivec2 dn_mirror(ivec2 q, ivec2 size)
+{
+  q = abs(q);
+  return clamp(min(q, 2*(size - 1) - q), ivec2(0), size - 1);
+}
 
 int colour(int xp, int yp) { return int((colrow(yp) >> (2*xp)) & 3u); }
 vec3 onehot(int c) { return vec3(equal(ivec3(c), ivec3(0, 1, 2))); }

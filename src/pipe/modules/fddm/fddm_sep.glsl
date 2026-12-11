@@ -3,9 +3,9 @@
 //   z_k = g * (m exp(-i 2pi (fx x + fy y))) / b_k
 // the true colour is real, so whatever ends up in Im z_k is luminance that leaked into the copy
 #include "fddm.glsl"
-// the colour-line slopes are pulled towards the plain colour ratio, so they stay sane on flat areas
-#define FDDM_SLOPE_FLOOR 0.0001 // by this much of the guide's squared mean
-#define FDDM_SLOPE_NOISE 4.0    // and by this many times the guide's noise variance
+// pulls the colour-line slopes towards the plain ratio on flat areas. 1e-5 to 1e-2 change the mean
+// error at colour edges on kodak and mcmaster by under 1%.
+#define FDDM_SLOPE_FLOOR 0.0001
 
 #define TX FDDM_TX
 #define TY FDDM_TY
@@ -22,7 +22,8 @@ layout(push_constant, std140) uniform push_t { int sep; } push;
 #define TAB(ph, i) texelFetch(img_tab, (ph) + ivec2(6*(i), 0), 0)
 
 // sizes around the tile: Z has the carriers (tile plus room for the leak smoothing), M the mosaic
-// (Z plus room for the colour low-pass), G the guide (tile plus room for the slope window)
+// (Z plus room for the colour low-pass), G the guide (tile, slope window and the blocks
+// past the tile)
 #define ZX FDDM_Z(TX, RE)
 #define ZY FDDM_Z(TY, RE)
 #define MX FDDM_M(TX, RE)
@@ -30,12 +31,23 @@ layout(push_constant, std140) uniform push_t { int sep; } push;
 #define MS FDDM_MS(TX, RE) // row stride of the mosaic
 #define GX FDDM_G(TX)
 #define GY FDDM_G(TY)
-#define HNY (TY + 2*(RW + RG))              // rows of the horizontal guide pass
+#define HNY (GY + 2*RG)                     // rows of the horizontal guide pass
+// slope data for the blocks past the tile, in sE after the guide
+#define XR (GX*GY)
+#define XRR (XR + 12*GY)
+#define XS (XRR + 12*TX)
 #define NCL ((TX/2)*(TY/2))                 // slopes, one per 2x2 block
+#define NBX (TX/2 + 1)                      // blocks per row, including the one past the tile
+#if NBX*(TY/2 + 1) > NT
+#error "one invocation per slope block"
+#endif
+#if XS + 3*(TY/2 + 1 + TX/2) > GX*GY + FDDM_XR_WORDS(TX, TY)
+#error "the blocks past the tile must fit in sE as fddm.h's FDDM_XR_WORDS counts them"
+#endif
 
 #define CH 2                    // columns per invocation in the leak smoothing
-// columns per invocation in the row demodulation, the fastest of 1 to 6 on intel lunar lake. on
-// x-trans 3 is the fewest that does every row in one round of the workgroup
+// columns per invocation in the row demodulation, the fastest of 1 to 6. x-trans needs 3 to do
+// every row in one round of the workgroup
 #ifdef FDDM_XTRANS
 #define CHD 3
 #else
@@ -60,10 +72,13 @@ const float GS2[RS+1] = float[RS+1](0.29208, 0.23388, 0.12008); // sigma 1.5
 #error the leak smoothing must stay inside the apron, or the output depends on the tiles
 #endif
 #define ESCALE 4096.0
-#define FDDM_LEAK_GRADIENT 2.0 // bayer: how much the image gradients add to a copy's leak
+// bayer: weight of the image gradient in a copy's leak. best of 0.5 to 8 on kodak, mcmaster and
+// real photos
+#define FDDM_LEAK_GRADIENT 2.0
 
 shared float sM[FDDM_SM_WORDS(TX, TY, RE)];
-// reused buffers. sB: horizontal pass, smoothed leak, guide, slopes. sE: leak, then guide
+// reused buffers. sB: horizontal pass, smoothed leak, guide, slopes. sE: leak, then guide and the
+// slope data past the tile, then the half resolution values.
 shared uint  sB[FDDM_SB_WORDS(TX, TY, NHF, NK, RE)];
 shared uint  sE[FDDM_SE_WORDS(TX, TY, NK, RE)];
 
@@ -103,7 +118,8 @@ void load_mosaic(ivec2 B, ivec2 size, int tid)
   }
 }
 
-// rgb from L and the colour offsets. the offsets scale with L over its low-passed value Llp
+// rgb from L and the colour offsets, scaled by L over its low-pass. unfloored, because the shadow
+// correction reads them back as clipped means. 1e-4 guards the division.
 vec3 shade(float L, float Llp, vec3 D) { return Llp > 1e-4 ? L * (Llp + D) / Llp : L + D; }
 
 // where border pixel a sits in the carrier grid
@@ -288,56 +304,70 @@ void carrier_weights(ivec2 l, out float wt[NK])
   if(KREAL) wt[2] = 1.0;
 }
 
-// sums of g, m, g^2 and g m per colour, for each row of the slope window and each 2x2 block column
+// per colour sums of g, m, g^2 and g m along one row of a slope window
+void row_sums(ivec2 O, int x0, int y, out vec3 sg, out vec3 sm, out vec3 sgg, out vec3 sgm)
+{
+  const uint row = colrow(mod6(O.y + y));
+  sg = vec3(0.0); sm = vec3(0.0); sgg = vec3(0.0); sgm = vec3(0.0);
+  [[unroll]] for(int dx = -RW; dx <= RW; dx++)
+  {
+    const float g = uintBitsToFloat(sE[(y + RW)*GX + x0 + RW + dx]);
+    const float m = sM[(y + RE + RZ)*MS + x0 + RE + RZ + dx];
+    const vec3 wc = GW[abs(dx)] * onehot(int((row >> (2*mod6(O.x + x0 + dx))) & 3u));
+    sg += wc * g; sm += wc * m; sgg += wc * (g * g); sgm += wc * (g * m);
+  }
+}
+void put_sums(uint i, vec3 sg, vec3 sm, vec3 sgg, vec3 sgm, bool inE)
+{
+  [[unroll]] for(int c = 0; c < 3; c++)
+  {
+    const uint v0 = floatBitsToUint(sg[c]), v1 = floatBitsToUint(sm[c]), v2 = floatBitsToUint(sgg[c]), v3 = floatBitsToUint(sgm[c]);
+    if(inE) { sE[i + c] = v0; sE[i + 3 + c] = v1; sE[i + 6 + c] = v2; sE[i + 9 + c] = v3; }
+    else    { sB[i + c] = v0; sB[i + 3 + c] = v1; sB[i + 6 + c] = v2; sB[i + 9 + c] = v3; }
+  }
+}
+// where the row sums live: the tile's in sB, the rest in sE
 #define NSR (TY + 2*RW - 1)
+bool rs_in_e(int r, int bx) { return bx == TX/2 || r >= NSR; }
+int rs_slot(int r, int bx) { return bx == TX/2 ? XR + 12*r : r >= NSR ? XRR + 12*((r - NSR)*(TX/2) + bx) : 12*(r*(TX/2) + bx); }
+// same for the slopes
+bool sl_in_e(ivec2 q) { return q.x == TX/2 || q.y == TY/2; }
+int sl_slot(ivec2 q) { return q.x == TX/2 ? XS + 3*q.y : q.y == TY/2 ? XS + 3*(TY/2 + 1 + q.x) : 3*(q.y*(TX/2) + q.x); }
 #define sS(i) uintBitsToFloat(sB[i])
+#define sX(i) uintBitsToFloat(sE[i])
+vec3 rd3(bool e, int i) { return e ? vec3(sX(i), sX(i + 1), sX(i + 2)) : vec3(sS(i), sS(i + 1), sS(i + 2)); }
+
 void slope_rows(ivec2 O, int tid)
 {
-  for(int i = tid; i < NSR*(TX/2); i += NT)
+  for(int i = tid; i < GY*NBX; i += NT)
   {
-    const int y = i / (TX/2) - RW, x0 = 2*(i % (TX/2));
-    const uint row = colrow(mod6(O.y + y));
-    vec3 sg = vec3(0.0), sm = vec3(0.0), sgg = vec3(0.0), sgm = vec3(0.0);
-    [[unroll]] for(int dx = -RW; dx <= RW; dx++)
-    {
-      const float g = uintBitsToFloat(sE[(y + RW)*GX + x0 + RW + dx]);
-      const float m = sM[(y + RE + RZ)*MS + x0 + RE + RZ + dx];
-      const vec3 wc = GW[abs(dx)] * onehot(int((row >> (2*mod6(O.x + x0 + dx))) & 3u));
-      sg += wc * g; sm += wc * m; sgg += wc * (g * g); sgm += wc * (g * m);
-    }
-    [[unroll]] for(int c = 0; c < 3; c++)
-    {
-      sB[12*i + c] = floatBitsToUint(sg[c]); sB[12*i + 3 + c] = floatBitsToUint(sm[c]);
-      sB[12*i + 6 + c] = floatBitsToUint(sgg[c]); sB[12*i + 9 + c] = floatBitsToUint(sgm[c]);
-    }
+    const int r = i / NBX, bx = i % NBX;
+    vec3 sg, sm, sgg, sgm;
+    row_sums(O, 2*bx, r - RW, sg, sm, sgg, sgm);
+    put_sums(rs_slot(r, bx), sg, sm, sgg, sgm, rs_in_e(r, bx));
   }
 }
 
-// slope of each colour against the guide around the 2x2 block at q. each invocation of the quad
-// sums one of the four window moments
-vec3 slopes(ivec2 q, ivec2 P, int k)
+// least squares slope of each colour against the guide, pulled towards the plain ratio
+vec3 slope(vec3 sg, vec3 sm, vec3 sgg, vec3 sgm, ivec2 P)
 {
-  vec3 mk = vec3(0.0);
-  [[unroll]] for(int dy = -RW; dy <= RW; dy++)
-  {
-    const int i = 12*((q.y + dy + RW)*(TX/2) + q.x/2) + 3*k;
-    mk += GW[abs(dy)] * vec3(sS(i), sS(i+1), sS(i+2));
-  }
-  const vec3 sg = subgroupQuadBroadcast(mk, 0), sm = subgroupQuadBroadcast(mk, 1);
-  const vec3 sgg = subgroupQuadBroadcast(mk, 2), sgm = subgroupQuadBroadcast(mk, 3);
   const vec3 n = TAB(ivec2(mod6(P.x), mod6(P.y)), FDDM_TAB_CL).gba;
   const vec3 mg = sg / n, mm = sm / n;
-#ifdef FDDM_XTRANS
-  const vec3 KGN = vec3(0.358, 0.143, 0.358); // the guide's noise per colour, 1/(4 pi density)
-#else
-  const vec3 KGN = vec3(0.318, 0.159, 0.318);
-#endif
-  const vec3 nb = params.noise.y * max(mm, vec3(0.0)) / params.wb.rgb;
-  const vec3 nc = params.wb.rgb * params.wb.rgb * max(params.noise.x + nb, vec3(0.0));
-  const float ng = dot(KGN, nc) / 9.0;
-  const vec3 lam = FDDM_SLOPE_FLOOR * mg * mg + FDDM_SLOPE_NOISE * ng;
-  return (sgm / n - mg * mm + lam * mm / max(mg, vec3(1e-8)))
-       / (sgg / n - mg * mg + lam + 1e-12);
+  return (sgm / n - mg * mm + FDDM_SLOPE_FLOOR * mg * mm)
+       / (sgg / n - (1.0 - FDDM_SLOPE_FLOOR) * mg * mg + 1e-12);
+}
+
+// slopes of block q from its window's row sums
+vec3 slopes(ivec2 q, ivec2 O)
+{
+  vec3 sg = vec3(0.0), sm = vec3(0.0), sgg = vec3(0.0), sgm = vec3(0.0);
+  [[unroll]] for(int dy = -RW; dy <= RW; dy++)
+  {
+    const int r = 2*q.y + dy + RW, i = rs_slot(r, q.x);
+    const bool e = rs_in_e(r, q.x);
+    sg += GW[abs(dy)] * rd3(e, i); sm += GW[abs(dy)] * rd3(e, i + 3); sgg += GW[abs(dy)] * rd3(e, i + 6); sgm += GW[abs(dy)] * rd3(e, i + 9);
+  }
+  return slope(sg, sm, sgg, sgm, O + 2*q);
 }
 
 // colour-line correction. the colour offset is smooth, so at colour edges it misses detail, and
@@ -397,16 +427,21 @@ vec3 colour_line(
 
   slope_rows(O, tid);
   barrier();
-  { // slopes into sB. the four invocations of a block are one subgroup quad
-    const int s = int(gl_SubgroupID * gl_SubgroupSize + gl_SubgroupInvocationID), i = s / 4;
-    const ivec2 q = 2*ivec2(i % (TX/2), i / (TX/2));
-    const vec3 a = slopes(q, O + q, s % 4);
+  { // slopes, one invocation per block. they overwrite the row sums, hence the barrier
+    const ivec2 q = ivec2(tid % NBX, tid / NBX);
+    const bool on = q.y <= TY/2;
+    const vec3 a = on ? slopes(q, O) : vec3(0.0);
     barrier();
-    if(s % 4 == 0) [[unroll]] for(int k = 0; k < 3; k++) sB[3*i + k] = floatBitsToUint(a[k]);
+    if(on)
+    {
+      const int i = sl_slot(q);
+      if(sl_in_e(q)) [[unroll]] for(int k = 0; k < 3; k++) sE[i + k] = floatBitsToUint(a[k]);
+      else           [[unroll]] for(int k = 0; k < 3; k++) sB[i + k] = floatBitsToUint(a[k]);
+    }
   }
-  // then the guide, low-passed horizontally. the colour low-pass is cut to radius RW here, the full
-  // one scored worse
-  for(int i = tid; i < GY*TX; i += NT)
+  // then the guide, low-passed horizontally. the colour low-pass cut to radius RW scores better
+  // than the full one
+  for(int i = tid; i < (GY - 1)*TX; i += NT) // its last row isn't read
   {
     const int r = i / TX, x = i % TX;
     float acc = 0.0;
@@ -416,11 +451,10 @@ vec3 colour_line(
   }
   barrier();
 
-  // average the two nearest blocks' slopes, and take the guide's high pass h
-  const ivec2 qa = l / 2, qb = min(qa + (l & ivec2(1)), ivec2(TX/2 - 1, TY/2 - 1));
-  const int ia = 3*(qa.y*(TX/2) + qa.x), ib = 3*(qb.y*(TX/2) + qb.x);
-  const vec3 a = 0.5 * (uintBitsToFloat(uvec3(sB[ia], sB[ia+1], sB[ia+2]))
-                      + uintBitsToFloat(uvec3(sB[ib], sB[ib+1], sB[ib+2])));
+  // average the slopes of the pixel's block and the next one on odd coordinates, and take the
+  // guide's high pass h
+  const ivec2 qa = l / 2, qb = qa + (l & ivec2(1));
+  const vec3 a = 0.5 * (rd3(false, sl_slot(qa)) + rd3(sl_in_e(qb), sl_slot(qb)));
   float lp = 0.0, ls = 0.0;
   [[unroll]] for(int t = -RW; t <= RW; t++)
   {
@@ -452,10 +486,8 @@ vec3 colour_line(
 // write what the denoising needs: L, the colour relative to L, and both at half resolution
 void store_separated(ivec2 P, ivec2 l, int tid, vec3 rgb)
 {
-  // colour relative to L, but never divided by less than the noise at black, so the darkest pixels
-  // go grey
   const float Lo = dot(W, rgb);
-  const float Lf = max(sqrt(max(params.noise.x, 0.0)) * dot(W, params.wb.rgb), 1e-4);
+  const float Lf = lum_floor();
   const vec2 cd = vec2(rgb.r + rgb.b - 2.0*Lo, rgb.r - rgb.b) * 0.5;
   const vec2 sd = cd / max(Lo, Lf);
   const vec3 o = vec3(Lo, cd);
@@ -464,13 +496,17 @@ void store_separated(ivec2 P, ivec2 l, int tid, vec3 rgb)
   barrier();
   if(all(equal(l & 1, ivec2(0))) && all(lessThan(P/2, imageSize(img_half))))
   {
+    // average, then take the ratio. at an odd edge only pixels inside the image count.
     vec3 h = vec3(0.0);
+    float n = 0.0;
     [[unroll]] for(int t = 0; t < 4; t++)
     {
       const int i = tid + (t & 1) + (t >> 1) * TX;
+      if(any(greaterThanEqual(P + ivec2(t & 1, t >> 1), imageSize(img_lum)))) continue;
       h += vec3(uintBitsToFloat(sE[3*i]), uintBitsToFloat(sE[3*i+1]), uintBitsToFloat(sE[3*i+2]));
+      n += 1.0;
     }
-    h *= 0.25; // average first, then take the ratio
+    h /= n;
     imageStore(img_half, P/2, vec4(h.x, h.yz / max(h.x, Lf), 1));
   }
   if(any(greaterThanEqual(P, imageSize(img_lum)))) return;
@@ -504,8 +540,7 @@ void main()
   smooth_leak_rows(tid);
   barrier();
 
-  // colour offsets from the leak-weighted copies, and L as the photosite minus its own colour's
-  // offset
+  // colour offsets from the leak-weighted copies, L as the photosite minus its colour's offset
   float wt[NK];
   carrier_weights(l, wt);
   const vec3 D = offsets(R, wt);
@@ -513,9 +548,7 @@ void main()
   const int c = colour(ph.x, ph.y);
   const float L = sM[(l.y + RE + RZ)*MS + l.x + RE + RZ] - D[c];
   const float Llp = Lm - dot(TAB(ph, FDDM_TAB_DC).rgb, L + D);
-  vec3 rgb;
-  [[branch]] if(params.flags.x == 1) rgb = colour_line(O, B, l, tid, R, L, D, Llp, c);
-  else rgb = shade(L, Llp, D);
+  const vec3 rgb = colour_line(O, B, l, tid, R, L, D, Llp, c);
 
   if(push.sep != 0) store_separated(P, l, tid, rgb);
   else if(all(lessThan(P, imageSize(img_out))))

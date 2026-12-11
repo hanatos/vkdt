@@ -1,4 +1,5 @@
 // colour: shrink scale j on the pyramid. mode 0 writes the pilot, 1 the change, 2 the finest value
+// and the shadow brightness correction in w
 #include "fddm_dn.glsl"
 layout(local_size_x = FDDM_RTX, local_size_y = FDDM_RTY, local_size_z = 1) in;
 layout(push_constant, std140) uniform push_t { int j; int crs; int mode; } push;
@@ -53,13 +54,12 @@ void main()
   const vec3 c0 = texelFetch(img_c0, p, 0).rgb, c1 = texelFetch(img_c1, p, 0).rgb;
   const vec3 d = c0 - c1;
   const int j = push.j;
-  const float Lc = max(c1.x, 1e-4);
   const vec3 vc = dn_var(c1);
   const float n2L = dot(dn_nl(img_tab, j), vc);
   const float g0L = dn_gainl(m2.w, n2L, false);
   const float gL = pilot ? dn_gainl(m2.x, n2L, true) : g0L;
-  const float yd = g0L * d.x / Lc, ny = n2L / (Lc*Lc);
-  const float keep = exp(-yd*yd / max(DN_PROTECT * ny, 1e-20));
+  const float yd = g0L * d.x;
+  const float keep = exp(-yd*yd / max(DN_PROTECT * n2L, 1e-20));
   vec2 g;
   [[unroll]] for(int c = 0; c < 2; c++)
   {
@@ -71,8 +71,9 @@ void main()
   }
   if(push.mode == 0) { imageStore(img_out, p, vec4(vec3(gL, g) * d, 1)); return; }
   vec3 crs = vec3(0.0); // change from the coarser scale, on this grid or upsampled
-  if(push.crs != 0) crs = up ? dn_coarse_tile(cb, p, 0.0) : texelFetch(img_coarse, p, 0).rgb;
+  if(push.crs != 0) crs = up ? dn_coarse_tile(cb, p, 0.0).rgb : texelFetch(img_coarse, p, 0).rgb;
   vec3 dc = (vec3(gL, g) - 1.0) * d + crs;
-  if(push.mode == 2) { dc += c0; dc.yz += dn_unclip(dc); dc.x = crs.x; }
-  imageStore(img_out, p, vec4(dc, 1));
+  float dl = 0.0; // shadow correction on the finest scale: colour here, brightness in w
+  if(push.mode == 2) { dc += c0; const vec3 u = dn_unclip(dc); dc.yz += u.yz; dl = u.x; dc.x = crs.x; }
+  imageStore(img_out, p, vec4(dc, dl));
 }

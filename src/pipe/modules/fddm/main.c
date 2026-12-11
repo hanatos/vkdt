@@ -11,7 +11,6 @@ static float strength(dt_module_t *module, dt_token_t name)
 
 typedef struct committed_t
 {
-  int32_t flags[4]; // x: colour line
   float   wb[4];
   float   gz[8];
   float   noise[4];
@@ -25,15 +24,18 @@ _Static_assert(
     FDDM_CL_WORDS(FDDM_TX, FDDM_TY) <=
       FDDM_SB_WORDS(FDDM_TX, FDDM_TY, FDDM_XTRANS_NHF, FDDM_XTRANS_NK, FDDM_RE_XTRANS),
     "the colour-line step must fit the leak buffer");
+_Static_assert(FDDM_RW + FDDM_RG < FDDM_RE_BAYER + FDDM_RZ && FDDM_RW + FDDM_RG < FDDM_RE_XTRANS + FDDM_RZ,
+    "the guide of the slope blocks past the tile must stay inside the mosaic's border");
 _Static_assert(FDDM_TX % 2 == 0 && FDDM_TY % 2 == 0,
-    "slopes on the even pixels, four invocations each");
+    "slopes on the even pixels, one invocation per 2x2 block");
 _Static_assert(3*FDDM_TX*FDDM_TY <= FDDM_SE_WORDS(FDDM_TX, FDDM_TY, FDDM_BAYER_NK, FDDM_RE_BAYER),
     "the half resolution output must fit the guide buffer");
 _Static_assert(
     FDDM_SEP_BYTES(FDDM_XTRANS_NHF, FDDM_XTRANS_NK, FDDM_RE_XTRANS) <= 32768 &&
     FDDM_SEP_BYTES(FDDM_BAYER_NHF, FDDM_BAYER_NK, FDDM_RE_BAYER) <= 32768,
     "the separation must fit in 32 KB of shared memory: "
-    "some gpus have no more, and beyond it intel lunar lake runs 22% slower");
+    "some gpus have no more, and beyond it the x-trans separation "
+    "takes 50% longer on intel lunar lake");
 
 int init(dt_module_t *mod)
 {
@@ -52,7 +54,6 @@ void commit_params(dt_graph_t *graph, dt_module_t *module)
     c->noise[0] = img_param->noise_a;
     c->noise[1] = img_param->noise_b;
   }
-  c->flags[0] = dt_module_param_int(module, dt_module_get_param(module->so, dt_token("cline")))[0];
 
   // the colour low-pass: a gaussian whose bandwidth is chroma times the distance to the
   // nearest carrier
@@ -123,10 +124,11 @@ check_params(
 
 static const dt_roi_t roi_1 = { .wd = 1, .ht = 1, .full_wd = 1, .full_ht = 1 };
 
-static dt_roi_t half_roi(dt_roi_t r)
+// one pixel per n x n block
+static dt_roi_t div_roi(dt_roi_t r, int n)
 {
-  r.wd = (r.wd + 1)/2; r.ht = (r.ht + 1)/2;
-  r.full_wd = (r.full_wd + 1)/2; r.full_ht = (r.full_ht + 1)/2;
+  r.wd = (r.wd + n - 1)/n; r.ht = (r.ht + n - 1)/n;
+  r.full_wd = (r.full_wd + n - 1)/n; r.full_ht = (r.full_ht + n - 1)/n;
   return r;
 }
 
@@ -139,11 +141,14 @@ typedef struct fddm_plan_t
   dt_graph_t  *graph;
   dt_module_t *module;
   int xtrans;    // else bayer
-  int dn;        // denoising (needs a noise profile)
+  int noise;     // noise values available
+  int dn;        // denoising and the clipped-shadow correction
   int lumadn;    // luminance denoising on
   dt_roi_t roi;  // full resolution
   dt_roi_t roi2; // half resolution
+  dt_roi_t roif; // one pixel per block of the colour repair
   dn_img_t tab;   // the per-frame tables
+  dn_img_t flag;
 }
 fddm_plan_t;
 
@@ -154,11 +159,12 @@ fddm_make_plan(dt_graph_t *graph, dt_module_t *module, const dt_image_params_t *
   const float sc = strength(module, dt_token("coldn"));
   fddm_plan_t plan = { graph, module };
   plan.xtrans = img_param->filters == 9u;
-  plan.dn     = (img_param->noise_a > 0.0f || img_param->noise_b > 0.0f) &&
-                (sl > 0.0f || sc > 0.0f);
+  plan.noise  = img_param->noise_a > 0.0f || img_param->noise_b > 0.0f;
+  plan.dn     = plan.noise && (sl > 0.0f || sc > 0.0f);
   plan.lumadn = sl > 0.0f;
   plan.roi    = module->connector[0].roi;
-  plan.roi2   = half_roi(plan.roi);
+  plan.roi2   = div_roi(plan.roi, 2);
+  plan.roif   = div_roi(plan.roi, FDDM_FB);
   return plan;
 }
 
@@ -226,7 +232,7 @@ dn_pyramid(const fddm_plan_t *g, dn_img_t n)
   int lv[FDDM_DN_NP+2];
   dt_roi_t r[FDDM_DN_NP] = { g->roi2 };
   for(int j=0;j<=FDDM_DN_NP+1;j++) lv[j] = j < 3 ? 0 : j - 2;
-  for(int i=1;i<FDDM_DN_NP;i++) r[i] = half_roi(r[i-1]);
+  for(int i=1;i<FDDM_DN_NP;i++) r[i] = div_roi(r[i-1], 2);
   int np = 1;
   while(np < FDDM_DN_NP && MIN(r[lv[np+1]].wd, r[lv[np+1]].ht) >= FDDM_DN_MIN) np++;
   dn_img_t c0[FDDM_DN_NP+1], b[FDDM_DN_NP+1];
@@ -263,8 +269,7 @@ build_rgb(dt_graph_t *graph, dt_module_t *module)
 // half size and below: use demosaic's kernel and resample the rest of the way
 static void
 build_halfsize(
-    dt_graph_t *graph, dt_module_t *module, const dt_image_params_t *img_param,
-    int block, float scale)
+    dt_graph_t *graph, dt_module_t *module, const dt_image_params_t *img_param, int block)
 {
   dt_roi_t roi_half = module->connector[0].roi;
   roi_half.full_wd /= block;
@@ -278,11 +283,6 @@ build_halfsize(
       "input",  "read",  "rggb", "*",   dt_no_roi,
       "output", "write", "rgba", "f16", &roi_half);
   dt_connector_copy(graph, module, 0, id_half, 0);
-  if(block == scale)
-  {
-    dt_connector_copy(graph, module, 1, id_half, 1);
-    return;
-  }
   const int id_resample = dt_node_add(graph, module, "shared", "resample",
       module->connector[1].roi.wd, module->connector[1].roi.ht, 1, 0, 0, 2,
       "input",  "read",  "rgba", "f16", dt_no_roi,
@@ -321,39 +321,90 @@ build_separation(const fddm_plan_t *g)
   return id_sep;
 }
 
+// gate: mark the blocks where the window is brighter than one of their pixels
+static int
+build_gate(const fddm_plan_t *g, int id_sep)
+{
+  const int pc[] = { g->dn };
+  const int id = dt_node_add(g->graph, g->module, "fddm", g->xtrans ? "fddm_xg" : "fddm_bg",
+      g->roi2.wd, g->roi2.ht, 1, sizeof(pc), pc, 3,
+      "rgbin",  "read",  "rgba", "f16", dt_no_roi,
+      "lumin",  "read",  "r",    "f16", dt_no_roi,
+      "flag",   "write", "r",    "f16", &g->roif);
+  connect(g, (dn_img_t){ id_sep, "output" }, id, "rgbin");
+  connect(g, (dn_img_t){ id_sep, "lum" }, id, "lumin");
+  return id;
+}
+
+// colour repair next to bright areas
+static int
+build_fix(const fddm_plan_t *g, int id_sep)
+{
+  const int pc[] = { g->dn };
+  const int id = dt_node_add(g->graph, g->module, "fddm", g->xtrans ? "fddm_xf" : "fddm_bf",
+      g->roi2.wd, g->roi2.ht, 1, sizeof(pc), pc, 10,
+      "input",  "read",  "rggb", "*",   dt_no_roi,
+      "rgbin",  "read",  "rgba", "f16", dt_no_roi,
+      "lumin",  "read",  "r",    "f16", dt_no_roi,
+      "colin",  "read",  "rg",   "f16", dt_no_roi,
+      "halfin", "read",  "rgba", "f16", dt_no_roi,
+      "flag",   "read",  "r",    "f16", dt_no_roi,
+      "output", "write", "rgba", "f16", g->dn ? &roi_1 : &g->roi,
+      "lum",    "write", "r",    "f16", g->dn ? &g->roi : &roi_1,
+      "col",    "write", "rg",   "f16", g->dn ? &g->roi : &roi_1,
+      "half",   "write", "rgba", "f16", g->dn ? &g->roi2 : &roi_1);
+  dt_connector_copy(g->graph, g->module, 0, id, 0);
+  connect(g, (dn_img_t){ id_sep, "output" }, id, "rgbin");
+  connect(g, (dn_img_t){ id_sep, "lum" }, id, "lumin");
+  connect(g, (dn_img_t){ id_sep, "col" }, id, "colin");
+  connect(g, (dn_img_t){ id_sep, "half" }, id, "halfin");
+  connect(g, g->flag, id, "flag");
+  return id;
+}
+
 // colour denoising only: L with the denoised colour
 static dn_img_t
-build_colour_output(const fddm_plan_t *g, int id_sep, dn_img_t pyr)
+build_colour_output(const fddm_plan_t *g, int id_sep, int id_fix, dn_img_t pyr)
 {
   const int id = dt_node_add(g->graph, g->module, "fddm", g->xtrans ? "fddm_xdu" : "fddm_bdu",
-      DN_TILES(&g->roi), 0, 0, 4,
+      DN_TILES(&g->roi), 0, 0, 7,
       "lum",    "read",  "r",    "f16", dt_no_roi,
       "col",    "read",  "rg",   "f16", dt_no_roi,
       "coarse", "read",  "rgba", "f16", dt_no_roi,
-      "output", "write", "rgba", "f16", &g->roi);
+      "output", "write", "rgba", "f16", &g->roi,
+      "flag",   "read",  "r",    "f16", dt_no_roi,
+      "lump",   "read",  "r",    "f16", dt_no_roi,
+      "colp",   "read",  "rg",   "f16", dt_no_roi);
   connect(g, (dn_img_t){ id_sep, "lum" }, id, "lum");
   connect(g, (dn_img_t){ id_sep, "col" }, id, "col");
   connect(g, pyr, id, "coarse");
+  connect(g, g->flag, id, "flag");
+  connect(g, (dn_img_t){ id_fix, "lum" }, id, "lump");
+  connect(g, (dn_img_t){ id_fix, "col" }, id, "colp");
   return (dn_img_t){ id, "output" };
 }
 
 // luminance denoising: scale 0 is L - n0 and scale 1 is n0 - n1. the kernel that writes
 // the output shrinks both using their pilots' gains
 static dn_img_t
-build_luminance(const fddm_plan_t *g, int id_sep, dn_img_t pyr)
+build_luminance(const fddm_plan_t *g, int id_sep, int id_fix, dn_img_t pyr)
 {
   const int id_n = dt_node_add(g->graph, g->module, "fddm", g->xtrans ? "fddm_xdh" : "fddm_bdh",
-      DN_TILES(&g->roi), 0, 0, 5,
+      DN_TILES(&g->roi), 0, 0, 7,
       "input",  "read",  "r",    "f16", dt_no_roi,
       "half",   "read",  "rgba", "f16", dt_no_roi,
       "n0",     "write", "r",    "f16", &g->roi,
       "n1",     "write", "r",    "f16", &g->roi,
-      "tab",    "read",  "rgba", "f32", dt_no_roi);
+      "tab",    "read",  "rgba", "f32", dt_no_roi,
+      "flag",   "read",  "r",    "f16", dt_no_roi,
+      "lump",   "read",  "r",    "f16", dt_no_roi);
   connect(g, (dn_img_t){ id_sep, "lum" }, id_n, "input");
-  connect(g, (dn_img_t){ id_sep, "half" }, id_n, "half");
+  connect(g, (dn_img_t){ id_fix, "half" }, id_n, "half");
   connect(g, g->tab, id_n, "tab");
+  connect(g, g->flag, id_n, "flag");
+  connect(g, (dn_img_t){ id_fix, "lum" }, id_n, "lump");
   const int id = dt_node_add(g->graph, g->module, "fddm", g->xtrans ? "fddm_xdl" : "fddm_bdl",
-      DN_TILES(&g->roi), 0, 0, 8,
+      DN_TILES(&g->roi), 0, 0, 11,
       "lum",    "read",  "r",    "f16", dt_no_roi,
       "n0",     "read",  "r",    "f16", dt_no_roi,
       "n1",     "read",  "r",    "f16", dt_no_roi,
@@ -361,14 +412,20 @@ build_luminance(const fddm_plan_t *g, int id_sep, dn_img_t pyr)
       "col",    "read",  "rg",   "f16", dt_no_roi,
       "coarse", "read",  "rgba", "f16", dt_no_roi,
       "output", "write", "rgba", "f16", &g->roi,
-      "tab",    "read",  "rgba", "f32", dt_no_roi);
+      "tab",    "read",  "rgba", "f32", dt_no_roi,
+      "flag",   "read",  "r",    "f16", dt_no_roi,
+      "lump",   "read",  "r",    "f16", dt_no_roi,
+      "colp",   "read",  "rg",   "f16", dt_no_roi);
   connect(g, (dn_img_t){ id_sep, "lum" }, id, "lum");
   connect(g, (dn_img_t){ id_n, "n0" }, id, "n0");
   connect(g, (dn_img_t){ id_n, "n1" }, id, "n1");
-  connect(g, (dn_img_t){ id_sep, "half" }, id, "half");
+  connect(g, (dn_img_t){ id_fix, "half" }, id, "half");
   connect(g, (dn_img_t){ id_sep, "col" }, id, "col");
   connect(g, pyr, id, "coarse");
   connect(g, g->tab, id, "tab");
+  connect(g, g->flag, id, "flag");
+  connect(g, (dn_img_t){ id_fix, "lum" }, id, "lump");
+  connect(g, (dn_img_t){ id_fix, "col" }, id, "colp");
   return (dn_img_t){ id, "output" };
 }
 
@@ -419,19 +476,27 @@ create_nodes(
   const float scale = (float)module->connector[0].roi.wd/(float)module->connector[1].roi.wd;
   if(scale >= 1.5*block)
   {
-    build_halfsize(graph, module, img_param, block, scale);
+    build_halfsize(graph, module, img_param, block);
     return;
   }
 
   fddm_plan_t plan = fddm_make_plan(graph, module, img_param);
   plan.tab = (dn_img_t){ build_tables(&plan), "output" };
   const int id_sep = build_separation(&plan);
-  dn_img_t out = { id_sep, "output" };
+  if(!plan.noise)
+  { // without noise values the repair can't tell a dark pixel from noise
+    build_output(&plan, (dn_img_t){ id_sep, "output" });
+    return;
+  }
+  plan.flag = (dn_img_t){ build_gate(&plan, id_sep), "flag" };
+  const int id_fix = build_fix(&plan, id_sep);
+  dn_img_t out = { id_fix, "output" };
   if(plan.dn)
-  { // colour on a pyramid, luminance scales 0 and 1 at full resolution
-    const dn_img_t pyr = dn_pyramid(&plan, (dn_img_t){ id_sep, "half" });
-    out = plan.lumadn ? build_luminance(&plan, id_sep, pyr)
-                      : build_colour_output(&plan, id_sep, pyr);
+  { // colour on a pyramid. luminance denoising works on scales 0 and 1 at full res and adds the
+    // pyramid's coarser luminance and the shadow brightness.
+    const dn_img_t pyr = dn_pyramid(&plan, (dn_img_t){ id_fix, "half" });
+    out = plan.lumadn ? build_luminance(&plan, id_sep, id_fix, pyr)
+                      : build_colour_output(&plan, id_sep, id_fix, pyr);
   }
   build_output(&plan, out);
 }
