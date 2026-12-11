@@ -407,7 +407,7 @@ dt_api_blur_up(
     .wd     = roi->wd,
     .ht     = roi->ht,
     .dp     = dp,
-    .push_constant = { *(const uint32_t *)&scale },
+    .push_constant = { dt_touint(scale) },
     .push_constant_size = sizeof(float),
   };
   CONN(dt_node_connect(graph, nodeid_input, connid_input, id_up, 0));
