@@ -11,7 +11,6 @@ static float strength(dt_module_t *module, dt_token_t name)
 
 typedef struct committed_t
 {
-  int32_t flags[4]; // x: colour line
   float   wb[4];
   float   gz[8];
   float   noise[4];
@@ -55,7 +54,6 @@ void commit_params(dt_graph_t *graph, dt_module_t *module)
     c->noise[0] = img_param->noise_a;
     c->noise[1] = img_param->noise_b;
   }
-  c->flags[0] = dt_module_param_int(module, dt_module_get_param(module->so, dt_token("cline")))[0];
 
   // the colour low-pass: a gaussian whose bandwidth is chroma times the distance to the
   // nearest carrier

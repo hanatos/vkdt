@@ -30,7 +30,6 @@ without denoising.
 * `chroma` bandwidth of the colour low-pass, as a fraction of the distance to
   the nearest carrier frequency. higher values give sharper colour but more
   false colour
-* `cline` colour-line correction, removes colour-edge detail from the luminance
 * `lumadn` luminance denoising, as a blend from the undenoised (0) to the fully
   denoised (1) luminance. also corrects the brightness of clipped shadows. 0 by
   default

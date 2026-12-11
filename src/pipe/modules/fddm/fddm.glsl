@@ -3,7 +3,6 @@
 
 layout(std140, set = 0, binding = 1) uniform params_t
 {
-  ivec4 flags;     // x: colour line
   vec4  wb;
   vec4  gz0, gz1;
   vec4  noise;

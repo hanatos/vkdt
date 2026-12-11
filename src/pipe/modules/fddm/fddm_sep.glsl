@@ -548,9 +548,7 @@ void main()
   const int c = colour(ph.x, ph.y);
   const float L = sM[(l.y + RE + RZ)*MS + l.x + RE + RZ] - D[c];
   const float Llp = Lm - dot(TAB(ph, FDDM_TAB_DC).rgb, L + D);
-  vec3 rgb;
-  [[branch]] if(params.flags.x == 1) rgb = colour_line(O, B, l, tid, R, L, D, Llp, c);
-  else rgb = shade(L, Llp, D);
+  const vec3 rgb = colour_line(O, B, l, tid, R, L, D, Llp, c);
 
   if(push.sep != 0) store_separated(P, l, tid, rgb);
   else if(all(lessThan(P, imageSize(img_out))))
