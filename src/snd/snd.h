@@ -1,5 +1,5 @@
 #pragma once
-#include "threads.h"
+#include "core/threads.h"
 #include <stdint.h>
 
 // wrapper for potential different backends
