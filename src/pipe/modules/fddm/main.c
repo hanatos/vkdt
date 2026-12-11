@@ -169,7 +169,7 @@ fddm_make_plan(dt_graph_t *graph, dt_module_t *module, const dt_image_params_t *
 }
 
 static void
-connect(const fddm_plan_t *g, dn_img_t from, int id, const char *c)
+node_connect(const fddm_plan_t *g, dn_img_t from, int id, const char *c)
 {
   CONN(dt_node_connect_named(g->graph, from.id, from.c, id, c));
 }
@@ -191,8 +191,8 @@ dn_blur(
       "output", "write", "rgba", "f16", roi,
       "half",   "write", "rgba", "f16", roi_half ? roi_half : &roi_1,
       "tab",    "read",  "rgba", "f32", dt_no_roi);
-  connect(g, in, id, "input");
-  connect(g, g->tab, id, "tab");
+  node_connect(g, in, id, "input");
+  node_connect(g, g->tab, id, "tab");
   return (dn_img_t){ id, "output" };
 }
 
@@ -214,11 +214,11 @@ dn_shrink(
         "pilot",  "read",  "rgba", "f16", dt_no_roi,
         "output", "write", "rgba", "f16", roi,
         "tab",    "read",  "rgba", "f32", dt_no_roi);
-    connect(g, c0, id, "c0");
-    connect(g, g->tab, id, "tab");
-    connect(g, c1, id, "c1");
-    connect(g, pass && crs.id >= 0 ? crs : c1, id, "coarse"); // stand-ins for unused inputs
-    connect(g, pass ? out : c1, id, "pilot");
+    node_connect(g, c0, id, "c0");
+    node_connect(g, g->tab, id, "tab");
+    node_connect(g, c1, id, "c1");
+    node_connect(g, pass && crs.id >= 0 ? crs : c1, id, "coarse"); // stand-ins for unused inputs
+    node_connect(g, pass ? out : c1, id, "pilot");
     out = (dn_img_t){ id, "output" };
   }
   return out;
@@ -317,7 +317,7 @@ build_separation(const fddm_plan_t *g)
       "lum",    "write", "r",    "f16", g->dn ? &g->roi : &roi_1,
       "col",    "write", "rg",   "f16", g->dn ? &g->roi : &roi_1);
   dt_connector_copy(g->graph, g->module, 0, id_sep, 0);
-  connect(g, g->tab, id_sep, "tab");
+  node_connect(g, g->tab, id_sep, "tab");
   return id_sep;
 }
 
@@ -331,8 +331,8 @@ build_gate(const fddm_plan_t *g, int id_sep)
       "rgbin",  "read",  "rgba", "f16", dt_no_roi,
       "lumin",  "read",  "r",    "f16", dt_no_roi,
       "flag",   "write", "r",    "f16", &g->roif);
-  connect(g, (dn_img_t){ id_sep, "output" }, id, "rgbin");
-  connect(g, (dn_img_t){ id_sep, "lum" }, id, "lumin");
+  node_connect(g, (dn_img_t){ id_sep, "output" }, id, "rgbin");
+  node_connect(g, (dn_img_t){ id_sep, "lum" }, id, "lumin");
   return id;
 }
 
@@ -354,11 +354,11 @@ build_fix(const fddm_plan_t *g, int id_sep)
       "col",    "write", "rg",   "f16", g->dn ? &g->roi : &roi_1,
       "half",   "write", "rgba", "f16", g->dn ? &g->roi2 : &roi_1);
   dt_connector_copy(g->graph, g->module, 0, id, 0);
-  connect(g, (dn_img_t){ id_sep, "output" }, id, "rgbin");
-  connect(g, (dn_img_t){ id_sep, "lum" }, id, "lumin");
-  connect(g, (dn_img_t){ id_sep, "col" }, id, "colin");
-  connect(g, (dn_img_t){ id_sep, "half" }, id, "halfin");
-  connect(g, g->flag, id, "flag");
+  node_connect(g, (dn_img_t){ id_sep, "output" }, id, "rgbin");
+  node_connect(g, (dn_img_t){ id_sep, "lum" }, id, "lumin");
+  node_connect(g, (dn_img_t){ id_sep, "col" }, id, "colin");
+  node_connect(g, (dn_img_t){ id_sep, "half" }, id, "halfin");
+  node_connect(g, g->flag, id, "flag");
   return id;
 }
 
@@ -375,12 +375,12 @@ build_colour_output(const fddm_plan_t *g, int id_sep, int id_fix, dn_img_t pyr)
       "flag",   "read",  "r",    "f16", dt_no_roi,
       "lump",   "read",  "r",    "f16", dt_no_roi,
       "colp",   "read",  "rg",   "f16", dt_no_roi);
-  connect(g, (dn_img_t){ id_sep, "lum" }, id, "lum");
-  connect(g, (dn_img_t){ id_sep, "col" }, id, "col");
-  connect(g, pyr, id, "coarse");
-  connect(g, g->flag, id, "flag");
-  connect(g, (dn_img_t){ id_fix, "lum" }, id, "lump");
-  connect(g, (dn_img_t){ id_fix, "col" }, id, "colp");
+  node_connect(g, (dn_img_t){ id_sep, "lum" }, id, "lum");
+  node_connect(g, (dn_img_t){ id_sep, "col" }, id, "col");
+  node_connect(g, pyr, id, "coarse");
+  node_connect(g, g->flag, id, "flag");
+  node_connect(g, (dn_img_t){ id_fix, "lum" }, id, "lump");
+  node_connect(g, (dn_img_t){ id_fix, "col" }, id, "colp");
   return (dn_img_t){ id, "output" };
 }
 
@@ -398,11 +398,11 @@ build_luminance(const fddm_plan_t *g, int id_sep, int id_fix, dn_img_t pyr)
       "tab",    "read",  "rgba", "f32", dt_no_roi,
       "flag",   "read",  "r",    "f16", dt_no_roi,
       "lump",   "read",  "r",    "f16", dt_no_roi);
-  connect(g, (dn_img_t){ id_sep, "lum" }, id_n, "input");
-  connect(g, (dn_img_t){ id_fix, "half" }, id_n, "half");
-  connect(g, g->tab, id_n, "tab");
-  connect(g, g->flag, id_n, "flag");
-  connect(g, (dn_img_t){ id_fix, "lum" }, id_n, "lump");
+  node_connect(g, (dn_img_t){ id_sep, "lum" }, id_n, "input");
+  node_connect(g, (dn_img_t){ id_fix, "half" }, id_n, "half");
+  node_connect(g, g->tab, id_n, "tab");
+  node_connect(g, g->flag, id_n, "flag");
+  node_connect(g, (dn_img_t){ id_fix, "lum" }, id_n, "lump");
   const int id = dt_node_add(g->graph, g->module, "fddm", g->xtrans ? "fddm_xdl" : "fddm_bdl",
       DN_TILES(&g->roi), 0, 0, 11,
       "lum",    "read",  "r",    "f16", dt_no_roi,
@@ -416,16 +416,16 @@ build_luminance(const fddm_plan_t *g, int id_sep, int id_fix, dn_img_t pyr)
       "flag",   "read",  "r",    "f16", dt_no_roi,
       "lump",   "read",  "r",    "f16", dt_no_roi,
       "colp",   "read",  "rg",   "f16", dt_no_roi);
-  connect(g, (dn_img_t){ id_sep, "lum" }, id, "lum");
-  connect(g, (dn_img_t){ id_n, "n0" }, id, "n0");
-  connect(g, (dn_img_t){ id_n, "n1" }, id, "n1");
-  connect(g, (dn_img_t){ id_fix, "half" }, id, "half");
-  connect(g, (dn_img_t){ id_sep, "col" }, id, "col");
-  connect(g, pyr, id, "coarse");
-  connect(g, g->tab, id, "tab");
-  connect(g, g->flag, id, "flag");
-  connect(g, (dn_img_t){ id_fix, "lum" }, id, "lump");
-  connect(g, (dn_img_t){ id_fix, "col" }, id, "colp");
+  node_connect(g, (dn_img_t){ id_sep, "lum" }, id, "lum");
+  node_connect(g, (dn_img_t){ id_n, "n0" }, id, "n0");
+  node_connect(g, (dn_img_t){ id_n, "n1" }, id, "n1");
+  node_connect(g, (dn_img_t){ id_fix, "half" }, id, "half");
+  node_connect(g, (dn_img_t){ id_sep, "col" }, id, "col");
+  node_connect(g, pyr, id, "coarse");
+  node_connect(g, g->tab, id, "tab");
+  node_connect(g, g->flag, id, "flag");
+  node_connect(g, (dn_img_t){ id_fix, "lum" }, id, "lump");
+  node_connect(g, (dn_img_t){ id_fix, "col" }, id, "colp");
   return (dn_img_t){ id, "output" };
 }
 
@@ -454,7 +454,7 @@ build_output(const fddm_plan_t *g, dn_img_t out)
       roi->wd, roi->ht, 1, 0, 0, 2,
       "input",  "read",  "rgba", "f16", dt_no_roi,
       "output", "write", "rgba", "f16", roi);
-  connect(g, out, id_resample, "input");
+  node_connect(g, out, id_resample, "input");
   dt_connector_copy(g->graph, g->module, 1, id_resample, 1);
 }
 
