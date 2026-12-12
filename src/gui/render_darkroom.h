@@ -1093,7 +1093,7 @@ render_darkroom_widget(int modid, int parid, int is_fav_menu)
     const float iwd = vkdt.graph_dev.module[modid].connector[0].roi.wd;
     const float iht = vkdt.graph_dev.module[modid].connector[0].roi.ht;
     const float rot = dt_module_param_float(vkdt.graph_dev.module+modid, dt_module_get_param(vkdt.graph_dev.module[modid].so, dt_token("rotate")))[0];
-    const int portrait = (fabsf(rot-90) < 45 || fabsf(rot-270) < 45);
+    const int portrait = fabsf(fmodf(fabsf(rot), 180.0f) - 90) < 45;
     if(vkdt.wstate.active_widget_modid == modid && vkdt.wstate.active_widget_parid == parid)
     {
       int accept = 0;

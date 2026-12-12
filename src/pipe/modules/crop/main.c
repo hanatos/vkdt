@@ -230,7 +230,7 @@ get_crop_rot(uint32_t or, double wd, double ht,
   // flip by exif orientation if we have it and it's requested:
   float rotation = p_rot[0];
   // at least do nothing 
-  rot[0] = rotation;
+  rot[0] = rotation - 360.0f * floorf(rotation / 360.0f);
   crop[0] = p_crop[0];
   crop[1] = p_crop[1];
   crop[2] = p_crop[2];
@@ -359,7 +359,9 @@ void commit_params(dt_graph_t *graph, dt_module_t *module)
     0, 0, 0, u[6], u[7], 1, -p[7]*u[6], -p[7]*u[7],
   };
   double r[] = {p[0], p[2], p[4], p[6], p[1], p[3], p[5], p[7], 1.0};
-  gauss_solve(M, r, 8);
+  if(p[3] == b && p[4] == A && p[5] == B && p[6] == a)
+    for(int k=0;k<9;k++) r[k] = k % 4 == 0;
+  else gauss_solve(M, r, 8);
 
   // padding + column major:
   float *f = (float*)module->committed_param;
@@ -377,9 +379,10 @@ void commit_params(dt_graph_t *graph, dt_module_t *module)
   get_crop_rot(or, wd, ht, p_crop, p_rot, crop, &rot);
 
   // rotation angle
-  float rad = rot * 3.1415629 / 180.0f;
+  float rad = rot * M_PI / 180.0f;
   f[0] =  cosf(rad); f[1] = sinf(rad);
   f[2] = -sinf(rad); f[3] = cosf(rad);
+  if(fmodf(rot, 90.0f) == 0.0f) for(int k=0;k<4;k++) f[k] = roundf(f[k]);
   f += 4;
   // crop window
   f[0] = crop[0];

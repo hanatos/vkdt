@@ -42,11 +42,15 @@ main()
   vec3 rdh = (params.H * vec3(xy.xy, 1.0)).xyz;
   vec2 rd = rdh.xy / rdh.z;
 
+  // turns by multiples of 90 degrees only move pixels. all move like pixel 0.
+  const bool copy = params.r0 * params.r1 == 0.0 && params.H == mat3(1.0);
+  if(copy) rd = floor(T * (0.5 + co*ts_in - ts_in*.5) + ts_in*.5) + T * vec2(ipos) + 0.5;
+
   rd /= ts_in;
   vec4 rgba;
   if(any(lessThan(rd, vec2(0.))) || any(greaterThanEqual(rd, vec2(1.))))
     rgba = vec4(0.);
-  else if(params.r0 != 1.0)
+  else if(!copy)
     // catmull rom is a little slower (especially on intel) but results
     // in a bit more acuity:
     rgba = sample_catmull_rom(img_in, rd);
