@@ -6,9 +6,9 @@ module:i-lut:filmsim:751:613
 module:i-lut:athanor:754:795
 connect:filmsim:01:output:hist:01:input
 connect:filmsim:01:output:display:main:input
-connect:crop:01:output:filmsim:01:input
+connect:colour:01:output:filmsim:01:input
 connect:i-lut:filmsim:output:filmsim:01:filmsim
 connect:i-lut:athanor:output:filmsim:01:spectra
-param:filmsim:01:input:1
+param:filmsim:01:input:2
 param:i-lut:filmsim:filename:data/filmsim.lut
 param:i-lut:athanor:filename:data/athanor.lut
