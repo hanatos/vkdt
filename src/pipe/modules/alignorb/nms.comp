@@ -1,0 +1,124 @@
+#version 460
+#extension GL_GOOGLE_include_directive    : enable
+#extension GL_EXT_nonuniform_qualifier    : enable
+
+#include "shared.glsl"
+#include "orb.glsl"
+
+layout(local_size_x = DT_LOCAL_SIZE_X, local_size_y = DT_LOCAL_SIZE_Y, local_size_z = 1) in;
+
+layout(push_constant, std140) uniform push_t
+{
+  int img; // 0 for the input image, 1 for the image align
+} push;
+
+layout(set = 1, binding = 0, std430) readonly buffer buf_pyr { float pyr[]; };
+layout(set = 1, binding = 1, std430) buffer buf_cand { uint count; uint cand[]; };
+
+// The 16 pixels on a circle with a radius of 3 around the centre, in clockwise order.
+const ivec2 circle[16] = ivec2[16](
+    ivec2( 0, -3), ivec2( 1, -3), ivec2( 2, -2), ivec2( 3, -1),
+    ivec2( 3,  0), ivec2( 3,  1), ivec2( 2,  2), ivec2( 1,  3),
+    ivec2( 0,  3), ivec2(-1,  3), ivec2(-2,  2), ivec2(-3,  1),
+    ivec2(-3,  0), ivec2(-3, -1), ivec2(-2, -2), ivec2(-1, -3));
+
+float pix(const ivec4 li, const ivec2 p)
+{
+  return pyr[li.z + p.y * li.x + p.x];
+}
+
+// Return the score of the FAST corner test with 9 pixels (FAST-9).
+// A pixel is a corner if 9 pixels in a row on the circle are all brighter or all darker than the centre.
+// The difference to the centre must be larger than the threshold.
+// The score is the largest threshold for which the pixel is still a corner.
+// It is the best of all arcs of the smallest difference of the arc.
+// The function returns zero if the pixel is not a corner.
+float fast_score(const ivec4 li, const ivec2 p)
+{
+  const float c = pix(li, p);
+  const float t = float(params.fast);
+  float d[16];
+  for(int i = 0; i < 16; i++) d[i] = pix(li, p + circle[i]) - c;
+  // An arc of 9 pixels contains at least 2 of the 4 pixels at the top, right, bottom and left.
+  // Most pixels fail this test. This makes the test fast.
+  int nb = 0, nd = 0;
+  for(int i = 0; i < 16; i += 4)
+  {
+    if(d[i] >  t) nb++;
+    if(d[i] < -t) nd++;
+  }
+  if(nb < 2 && nd < 2) return 0.0;
+  float best = 0.0;
+  for(int k = 0; k < 16; k++)
+  {
+    float bright = 1e9, dark = 1e9;
+    for(int j = 0; j < 9; j++)
+    {
+      const float v = d[(k + j) & 15];
+      bright = min(bright,  v);
+      dark   = min(dark,   -v);
+    }
+    best = max(best, max(bright, dark));
+  }
+  return best > t ? best : 0.0;
+}
+
+// Return the Harris corner response of a block of 7x7 pixels.
+// The response ranks the corners. It is better than the score of FAST.
+// The code uses Sobel filters for the derivatives. The constants are from OpenCV.
+float harris_response(const ivec4 li, const ivec2 p)
+{
+  float a = 0.0, b = 0.0, c = 0.0;
+  for(int j = -3; j <= 3; j++)
+    for(int i = -3; i <= 3; i++)
+    {
+      const ivec2 q = p + ivec2(i, j);
+      const float ix = (pix(li, q + ivec2(1, 0)) - pix(li, q + ivec2(-1, 0))) * 2.0
+                     + (pix(li, q + ivec2(1,-1)) - pix(li, q + ivec2(-1,-1)))
+                     + (pix(li, q + ivec2(1, 1)) - pix(li, q + ivec2(-1, 1)));
+      const float iy = (pix(li, q + ivec2(0, 1)) - pix(li, q + ivec2(0,-1))) * 2.0
+                     + (pix(li, q + ivec2(-1,1)) - pix(li, q + ivec2(-1,-1)))
+                     + (pix(li, q + ivec2(1, 1)) - pix(li, q + ivec2(1,-1)));
+      a += ix * ix;
+      b += iy * iy;
+      c += ix * iy;
+    }
+  const float scale = 1.0 / (4.0 * 7.0 * 255.0);
+  const float s4 = scale * scale * scale * scale;
+  return (a * b - c * c - 0.04 * (a + b) * (a + b)) * s4;
+}
+
+// Find the oriented FAST keypoints.
+// The z index of the invocation is the level of the pyramid.
+// A keypoint is a corner that has a larger score than all its 8 neighbours.
+// If two neighbours have the same score, the one that comes first in the scan order wins.
+// The code keeps only keypoints that have a distance of ORB_BORDER to the border of the level.
+// The patch of the descriptor must fit in the image.
+// Then the code computes the Harris response and appends the keypoint to the list of candidates.
+void main()
+{
+  const ivec3 id = ivec3(gl_GlobalInvocationID);
+  if(id.z >= ORB_LEVELS) return;
+  const ivec4 li = level_info(push.img, id.z);
+  const ivec2 p = id.xy;
+  if(p.x < ORB_BORDER || p.y < ORB_BORDER || p.x >= li.x - ORB_BORDER || p.y >= li.y - ORB_BORDER) return;
+
+  const float s = fast_score(li, p);
+  if(s <= 0.0) return;
+  for(int j = -1; j <= 1; j++)
+    for(int i = -1; i <= 1; i++)
+    {
+      if(i == 0 && j == 0) continue;
+      const float n = fast_score(li, p + ivec2(i, j));
+      if(n > s) return;
+      if(n == s && (j < 0 || (j == 0 && i < 0))) return;
+    }
+
+  const uint slot = atomicAdd(count, 1u);
+  if(slot >= CAND_MAX) return;
+  const uint b = slot * CAND_STRIDE;
+  cand[b + 0] = uint(p.x);
+  cand[b + 1] = uint(p.y);
+  cand[b + 2] = uint(id.z);
+  cand[b + 3] = floatBitsToUint(harris_response(li, p));
+}

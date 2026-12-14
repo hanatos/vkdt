@@ -1,0 +1,74 @@
+#version 460
+#extension GL_GOOGLE_include_directive    : enable
+#extension GL_EXT_nonuniform_qualifier    : enable
+
+#include "shared.glsl"
+#include "orb.glsl"
+
+layout(local_size_x = DT_LOCAL_SIZE_X, local_size_y = DT_LOCAL_SIZE_Y, local_size_z = 1) in;
+
+layout(push_constant, std140) uniform push_t
+{
+  int img; // 0 for the input image, 1 for the image align
+} push;
+
+layout(set = 1, binding = 0, std430) readonly buffer buf_cand { uint cand_count; uint cand[]; };
+layout(set = 1, binding = 1, std430) buffer buf_sel { uint sel_count; uint sel[]; };
+
+// Select the strongest candidates of each level.
+// One invocation processes one candidate.
+// The invocation counts the candidates of the same level with a larger Harris response.
+// This is the rank of the candidate. If two responses are equal, the candidate with the smaller position wins.
+// A level keeps as many candidates as its quota says. The quotas decrease from level to level.
+// This gives a similar density of keypoints on all levels.
+// The keypoints of a level go after the keypoints of the levels before.
+// The invocation counts the candidates of all levels to find the start of its level.
+// The result does not depend on the order of the invocations.
+// The dispatch has CAND_MAX invocations in a grid with a width of 128.
+void main()
+{
+  const uint idx = gl_GlobalInvocationID.y * 128u + gl_GlobalInvocationID.x;
+  const uint n = min(cand_count, uint(CAND_MAX));
+  if(idx == 0u && n == 0u) sel_count = 0u;
+  if(idx >= n) return;
+
+  const uint  px = cand[idx * CAND_STRIDE + 0];
+  const uint  py = cand[idx * CAND_STRIDE + 1];
+  const int   lv = int(cand[idx * CAND_STRIDE + 2]);
+  const float r  = uintBitsToFloat(cand[idx * CAND_STRIDE + 3]);
+  const uint  pos = (py << 16) | px;
+
+  int cnt[ORB_LEVELS];
+  for(int l = 0; l < ORB_LEVELS; l++) cnt[l] = 0;
+  int rank = 0;
+  for(uint j = 0u; j < n; j++)
+  {
+    const int lj = int(cand[j * CAND_STRIDE + 2]);
+    cnt[lj]++;
+    if(lj != lv) continue;
+    const float rj = uintBitsToFloat(cand[j * CAND_STRIDE + 3]);
+    const uint posj = (cand[j * CAND_STRIDE + 1] << 16) | cand[j * CAND_STRIDE + 0];
+    if(rj > r || (rj == r && posj < pos)) rank++;
+  }
+  int before = 0, total = 0;
+  for(int l = 0; l < ORB_LEVELS; l++)
+  {
+    const int k = min(level_quota(l), cnt[l]);
+    if(l < lv) before += k;
+    total += k;
+  }
+  if(idx == 0u) sel_count = uint(total);
+  if(rank >= level_quota(lv)) return;
+
+  const ivec4 li = level_info(push.img, lv);
+  const vec2 s = vec2(params.dim[push.img].xy) / vec2(li.xy); // pixels of the image for one pixel of the level
+  const uint b = uint(before + rank) * SEL_STRIDE;
+  sel[b + KP_X]     = floatBitsToUint((float(px) + 0.5) * s.x);
+  sel[b + KP_Y]     = floatBitsToUint((float(py) + 0.5) * s.y);
+  sel[b + KP_SIZE]  = floatBitsToUint(31.0 * s.x);
+  sel[b + KP_RESP]  = floatBitsToUint(r);
+  sel[b + KP_ANGLE] = floatBitsToUint(0.0);
+  sel[b + KP_LEVEL] = uint(lv);
+  sel[b + KP_LX]    = px;
+  sel[b + KP_LY]    = py;
+}

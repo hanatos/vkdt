@@ -1,0 +1,108 @@
+#version 460
+#extension GL_GOOGLE_include_directive    : enable
+#extension GL_EXT_nonuniform_qualifier    : enable
+
+#include "shared.glsl"
+#include "orb.glsl"
+#include "pattern.glsl"
+
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(push_constant, std140) uniform push_t
+{
+  int img; // 0 for the input image, 1 for the image align
+} push;
+
+layout(set = 1, binding = 0, std430) readonly  buffer buf_pyr  { float pyr[]; };
+layout(set = 1, binding = 1, std430) readonly  buffer buf_sel  { uint sel_count; uint sel[]; };
+layout(set = 1, binding = 2, std430) writeonly buffer buf_feat { uint feat_count; uint feat[]; };
+
+shared float sh_m10[256];
+shared float sh_m01[256];
+shared uint  sh_desc[DESC_WORDS];
+
+// The weights of a Gaussian filter of 7 pixels with a sigma of 2 pixels. The weights add up to one.
+const float gauss[4] = float[4](0.216105941, 0.190712824, 0.131074879, 0.070159327);
+
+// Return the value of the pyramid with a Gaussian blur of 7x7 pixels.
+// BRIEF compares single pixels. The blur makes the comparison robust against noise.
+// The blur has the same result as the one of OpenCV for an image with 8 bit.
+// The code blurs only the pixels that it needs. This is faster than blurring the pyramid.
+float blurred(const ivec4 li, const ivec2 p)
+{
+  float v = 0.0;
+  for(int j = -3; j <= 3; j++)
+    for(int i = -3; i <= 3; i++)
+      v += gauss[abs(i)] * gauss[abs(j)] * pyr[li.z + (p.y + j) * li.x + p.x + i];
+  return floor(v + 0.5);
+}
+
+// Compute the orientation and the descriptor of one keypoint.
+// One work group processes one keypoint. Each invocation of the group computes one bit of the descriptor.
+//
+// The orientation is the direction from the centre of the patch to its centre of mass.
+// The patch is a disc with a radius of 15 pixels. The weight of a pixel is its value.
+// The angle is the direction of the vector (m10, m01) of the first moments.
+//
+// The descriptor is rBRIEF. The descriptor has 256 bits. Each bit is the result of a comparison of the values of two pixels.
+// The positions of the pixels are in the table of pattern.glsl.
+// The code rotates the positions by the orientation of the keypoint. This is steered BRIEF.
+// A rotated image has the same descriptor.
+void main()
+{
+  const uint k = gl_WorkGroupID.x;
+  const uint tid = gl_LocalInvocationIndex;
+  if(k == 0u && tid == 0u) feat_count = sel_count;
+  if(k >= sel_count) return; // the same for all invocations of the group
+
+  const uint  b  = k * SEL_STRIDE;
+  const int   lv = int(sel[b + KP_LEVEL]);
+  const ivec2 c  = ivec2(int(sel[b + KP_LX]), int(sel[b + KP_LY]));
+  const ivec4 li = level_info(push.img, lv);
+
+  // moments of the disc
+  float m10 = 0.0, m01 = 0.0;
+  for(uint n = tid; n < 31u * 31u; n += 256u)
+  {
+    const int u = int(n % 31u) - 15;
+    const int v = int(n / 31u) - 15;
+    if(abs(u) > orb_umax[abs(v)]) continue;
+    const float val = pyr[li.z + (c.y + v) * li.x + c.x + u];
+    m10 += float(u) * val;
+    m01 += float(v) * val;
+  }
+  sh_m10[tid] = m10;
+  sh_m01[tid] = m01;
+  barrier();
+  for(uint stride = 128u; stride > 0u; stride >>= 1u)
+  {
+    if(tid < stride)
+    {
+      sh_m10[tid] += sh_m10[tid + stride];
+      sh_m01[tid] += sh_m01[tid + stride];
+    }
+    barrier();
+  }
+  const float angle = (sh_m10[0] == 0.0 && sh_m01[0] == 0.0) ? 0.0 : atan(sh_m01[0], sh_m10[0]);
+  const float ca = cos(angle);
+  const float sa = sin(angle);
+
+  // one bit of the descriptor
+  if(tid < uint(DESC_WORDS)) sh_desc[tid] = 0u;
+  barrier();
+  float t[2];
+  for(int s = 0; s < 2; s++)
+  {
+    const vec2 q = vec2(orb_pattern[tid*4u + uint(s)*2u], orb_pattern[tid*4u + uint(s)*2u + 1u]);
+    const ivec2 o = ivec2(floor(vec2(q.x * ca - q.y * sa, q.x * sa + q.y * ca) + 0.5));
+    t[s] = blurred(li, c + o);
+  }
+  if(t[0] < t[1]) atomicOr(sh_desc[tid >> 5u], 1u << (tid & 31u));
+  barrier();
+
+  const uint f = k * FEAT_STRIDE;
+  if(tid < uint(SEL_STRIDE))
+    feat[f + tid] = (tid == uint(KP_ANGLE)) ? floatBitsToUint(angle) : sel[b + tid];
+  if(tid < uint(DESC_WORDS))
+    feat[f + SEL_STRIDE + tid] = sh_desc[tid];
+}

@@ -1,0 +1,48 @@
+#version 460
+#extension GL_GOOGLE_include_directive    : enable
+#extension GL_EXT_nonuniform_qualifier    : enable
+
+#include "shared.glsl"
+#include "orb.glsl"
+
+layout(local_size_x = DT_LOCAL_SIZE_X, local_size_y = DT_LOCAL_SIZE_Y, local_size_z = 1) in;
+
+layout(push_constant, std140) uniform push_t
+{
+  int img; // 0 for the input image, 1 for the image align
+} push;
+
+layout(set = 1, binding = 0) uniform sampler2D img_in;
+layout(set = 1, binding = 1, std430) writeonly buffer buf_pyr { float pyr[]; };
+
+// Build the image pyramid.
+// The z index of the invocation is the level.
+// The sizes of the levels are in the uniform parameters. Each level is 1.2 times smaller than the level before.
+// Each pixel of a level is the average of a box of pixels of the input image.
+// The code converts the luminance to a logarithmic scale, in the range 0 to 255.
+// FAST and BRIEF only compare differences of values. The logarithm turns a change of exposure into an offset.
+// This makes the features independent of the exposure of the image.
+// The code rounds the values to integers. This is the same as an image with 8 bit.
+// The thresholds of the algorithm, for instance of FAST, are for such an image.
+void main()
+{
+  const ivec3 id = ivec3(gl_GlobalInvocationID);
+  if(id.z >= ORB_LEVELS) return;
+  const ivec4 li = level_info(push.img, id.z);
+  if(id.x >= li.x || id.y >= li.y) return;
+
+  const ivec2 sz = textureSize(img_in, 0);
+  const ivec2 p0 = min(ivec2(floor(vec2(id.xy)     * vec2(sz) / vec2(li.xy))), sz - 1);
+  const ivec2 p1 = min(max(ivec2(floor(vec2(id.xy + 1) * vec2(sz) / vec2(li.xy))), p0 + 1), sz);
+
+  float lum = 0.0;
+  for(int y = p0.y; y < p1.y; y++)
+    for(int x = p0.x; x < p1.x; x++)
+    {
+      const float l = luminance_rec2020(texelFetch(img_in, ivec2(x, y), 0).rgb);
+      lum += l > 0.0 ? min(l, 16.0) : 0.0; // this also removes NaN
+    }
+  lum /= float((p1.x - p0.x) * (p1.y - p0.y));
+  const float v = min(255.0, 25.5 * log2(1.0 + 64.0 * lum));
+  pyr[li.z + id.y * li.x + id.x] = floor(v + 0.5);
+}

@@ -1,0 +1,6 @@
+model:int:1:1
+maxfeat:int:1:500
+maxdim:int:1:1024
+fast:int:1:8
+ratio:float:1:0.8
+rthresh:float:1:3.0

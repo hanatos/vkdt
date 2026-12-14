@@ -1,0 +1,62 @@
+#version 460
+#extension GL_GOOGLE_include_directive    : enable
+#extension GL_EXT_nonuniform_qualifier    : enable
+
+#include "shared.glsl"
+#include "orb.glsl"
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(set = 1, binding = 0, std430) readonly  buffer buf_ref { uint ref_count; uint ref_feat[]; };
+layout(set = 1, binding = 1, std430) readonly  buffer buf_tgt { uint tgt_count; uint tgt_feat[]; };
+layout(set = 1, binding = 2, std430) writeonly buffer buf_mt  { uint match_tgt[]; };
+
+// The Hamming distance of two descriptors is the number of different bits.
+int hamming(uint ri, uint ti)
+{
+  const uint rb = ri * FEAT_STRIDE + SEL_STRIDE;
+  const uint tb = ti * FEAT_STRIDE + SEL_STRIDE;
+  int d = 0;
+  for(uint k = 0u; k < uint(DESC_WORDS); k++)
+    d += bitCount(ref_feat[rb + k] ^ tgt_feat[tb + k]);
+  return d;
+}
+
+// Match the descriptors of the reference image to the descriptors of the target image.
+// One invocation processes one feature of the reference image.
+// It searches the two nearest descriptors in the target image.
+// The match must pass the ratio test: the best distance must be smaller than the second best by the given ratio.
+// A feature in a repeated pattern has two similar partners. The test removes such a feature.
+// The match must also be mutual: the reference feature must be the best match of the target feature.
+// The result is the index of the target feature plus one, or zero if there is no match.
+// The array has one entry for each reference feature.
+// This makes the result independent of the order of the invocations.
+void main()
+{
+  const uint i  = gl_GlobalInvocationID.x;
+  const uint nr = min(ref_count, uint(params.maxfeat));
+  const uint nt = min(tgt_count, uint(params.maxfeat));
+  if(i >= nr) return;
+  match_tgt[i] = 0u;
+
+  int best = 1 << 20, second = 1 << 20;
+  int bj = -1;
+  for(uint j = 0u; j < nt; j++)
+  {
+    const int d = hamming(i, j);
+    if(d < best) { second = best; best = d; bj = int(j); }
+    else if(d < second) second = d;
+  }
+  if(bj < 0) return;
+  if(!(float(best) < params.ratio * float(second))) return;
+
+  int rbest = 1 << 20;
+  int bi = -1;
+  for(uint r = 0u; r < nr; r++)
+  {
+    const int d = hamming(r, uint(bj));
+    if(d < rbest) { rbest = d; bi = int(r); }
+  }
+  if(bi != int(i)) return;
+  match_tgt[i] = uint(bj) + 1u;
+}

@@ -78,6 +78,9 @@ packages from github nightly ci.
 
 ### current changelog
 
+* `algnsurf` align still images with gpu surf features and a homography (phcreery)
+* `alignorb` align still images with gpu orb features and a homography (phcreery)
+
 ## diverge branches
 
 on the master branch, delete the changelog (to be filled with new features which

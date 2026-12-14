@@ -1,0 +1,4 @@
+input:read:*:*
+output:write:&input:*
+alignsrc:read:*:*
+aligndst:read:*:*
