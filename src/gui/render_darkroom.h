@@ -163,13 +163,6 @@ dt_gui_widget_group_visible(int modid, int parid)
   return dt_gui_widget_group_visible(modid, param->widget.grpid);
 }
 
-static inline int
-dt_gui_widget_is_visible(int modid, int parid)
-{
-  return dt_gui_widget_in_active_tab(modid, parid) &&
-         dt_gui_widget_group_visible(modid, parid);
-}
-
 static inline void
 render_darkroom_widget(int modid, int parid, int is_fav_menu)
 {
@@ -179,8 +172,8 @@ render_darkroom_widget(int modid, int parid, int is_fav_menu)
 
   // normal module ui respects active tab and group mode
   // favourites flat across tabs, but follow group mode
-  if(is_fav_menu ? !dt_gui_widget_group_visible(modid, parid)
-                 : !dt_gui_widget_is_visible(modid, parid)) return;
+  if(!dt_gui_widget_group_visible(modid, parid)) return;
+  if(!is_fav_menu && !dt_gui_widget_in_active_tab(modid, parid)) return;
 
 #define CONTEXTMENU(rect) \
   { struct nk_vec2 cm_sz_ = {(rect).w, (rect).w};\
