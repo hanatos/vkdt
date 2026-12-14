@@ -226,6 +226,12 @@ dt_menu_load(dt_menu_t *m, const char *viewname)
       dt_menu_link_child(m, level > 0 ? parent_stack[level - 1] : -1, m->cnt);
       m->cnt++;
     }
+    else if(!strcmp(p, "quit"))
+    { // close vkdt
+      snprintf(e->action_buf, sizeof(e->action_buf), "quit");
+      e->label = e->action_buf;
+      m->cnt++;
+    }
     else if(p[0] == '!')
     { // !name: keyaccel file or preset leaf
       p++;

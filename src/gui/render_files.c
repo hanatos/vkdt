@@ -305,6 +305,15 @@ void render_files()
   dt_menu_process_clicks(&files_menu, hk_files, NK_LEN(hk_files));
 }
 
+static void files_menu_action(const char *action)
+{
+  dt_menu_set_depth(&files_menu, 0);
+  if(!strcmp(action, "quit"))
+  {
+    glfwSetWindowShouldClose(vkdt.win.window, GLFW_TRUE);
+  }
+}
+
 void
 files_mouse_button(GLFWwindow *window, int button, int action, int mods)
 {
@@ -467,6 +476,7 @@ void render_files_init()
 {
   hk_deserialise("files", hk_files, sizeof(hk_files)/sizeof(hk_files[0]));
   dt_menu_load(&files_menu, "files");
+  files_menu.action_cb = files_menu_action;
 }
 
 void render_files_cleanup()
