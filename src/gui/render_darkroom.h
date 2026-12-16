@@ -305,6 +305,10 @@ render_darkroom_widget(int modid, int parid, int is_fav_menu)
       if(*val != oldval) change = 1;
       if(change)
       {
+        int ctrl  = glfwGetKey(vkdt.win.window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS || glfwGetKey(vkdt.win.window, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS;
+        if(ctrl && count > 1) // lockstep multiple values when holding ctrl
+          for(int i=0;i<count;i++)
+            *((float*)(vkdt.graph_dev.module[modid].param + param->offset) + i) = *val;
         dt_graph_run_t flags = s_graph_run_none;
         if(vkdt.graph_dev.module[modid].so->check_params)
           flags = vkdt.graph_dev.module[modid].so->check_params(vkdt.graph_dev.module+modid, parid, num, &oldval);
