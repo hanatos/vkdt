@@ -522,6 +522,10 @@ dt_graph_run_modules(
   // at least one module requested a full rebuild:
   if(*module_flags & s_module_request_all) *run |= s_graph_run_all;
 
+  // images are recreated: kept outputs go back to their aliased images first
+  if(*run & (s_graph_run_roi | s_graph_run_create_nodes | s_graph_run_alloc))
+    cache_unkeep(graph, !graph->cache_edits);
+
   // if synchronous upload/download is required, we can't interleave frames:
   if((*run & (s_graph_run_upload_source | s_graph_run_download_sink)) ||
      (*module_flags & (s_module_request_read_source | s_module_request_write_sink)))

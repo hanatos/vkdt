@@ -14,6 +14,7 @@
 #endif
 #include "cycles.h"
 #include "graph-run-nodes-allocate.h"
+#include "graph-run-cache.h"
 #include "graph-run-modules.h"
 #include "graph-run-nodes-upload.h"
 #include "graph-run-nodes-record-cmd.h"
@@ -256,6 +257,10 @@ dt_graph_cleanup(dt_graph_t *g)
 #endif
   g->active_module = -1;
   if(graph_wait_gpu(g, "graph_cleanup") != VK_SUCCESS) return VK_INCOMPLETE;
+  cache_cleanup(g);
+  free(g->cache_param);
+  g->cache_param = 0;
+  g->cache_param_size = 0;
   graph_teardown_modules(g);
   for(int i=0;i<g->memory_cnt;i++)
     dt_vkalloc_cleanup(&g->memory[i].heap);
@@ -774,6 +779,7 @@ VkResult dt_graph_run(
   dt_graph_print_run(graph, run);
   double clock_beg = dt_time();
   dt_module_flags_t module_flags = 0;
+  int cache = 0, cached = 0;
   // double_buffer is initialised to 0 and has to be set from the outside if flipping the double buffer is requested.
   const int buf_curr = graph->double_buffer & 1; // recording this pipeline and writing to this buffer index now
   const int buf_prev = 1-buf_curr;               // waiting for the previous double buffer
@@ -790,6 +796,7 @@ VkResult dt_graph_run(
     .pValues        = &timeline,
   };
   QVKR(vkWaitSemaphores(qvk.device, &wait_info, UINT64_MAX));
+  cache_sweep(graph, 0);
 
   { // module scope
     uint32_t modid[100]; // storage for list of modules after tree traversal
@@ -858,6 +865,7 @@ VkResult dt_graph_run(
     // potentially free/re-allocate memory, create buffers, images, image_views, and descriptor sets:
     int dynamic_array = 0;
     QVKR(dt_graph_run_nodes_allocate(graph, &run, nodeid, cnt, &dynamic_array));
+    if(run & s_graph_run_alloc) graph->cache_dirty = 0; // all descriptor sets written
 
     // upload all source data to staging memory
     QVKR(dt_graph_run_nodes_upload(graph, run, nodeid, cnt, module_flags, dynamic_array));
@@ -877,6 +885,47 @@ VkResult dt_graph_run(
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
       };
       QVKR(vkBeginCommandBuffer(dt_graph_cmd_buf(graph), &begin_info));
+      uint8_t mark[sizeof(nodeid)/sizeof(nodeid[0])];
+      // ray tracing reads geometry without connectors, which the marking can't follow
+      cache = graph->cache_edits && !dt_raytrace_present(graph);
+      if(cache)
+      {
+        int changed[DT_GRAPH_CACHE_MAX], changed_cnt;
+        int num_marked = cache_mark_changed(graph, nodeid, cnt, 0, mark, changed, &changed_cnt);
+        cached = cache_usable(graph, run, nodeid, cnt, mark, num_marked);
+        if(!cached && !num_marked) // nothing edited, as in a rebuild for another size: keep again for the last edits
+          num_marked = cache_mark_changed(graph, nodeid, cnt, 1, mark, changed, &changed_cnt);
+        if(!cached && num_marked > 0 && num_marked < cnt)
+        { // keep what the changed modules read, so their next edit skips the rest
+          dt_cid_t cid[DT_GRAPH_CACHE_MAX];
+          const int n = cache_boundary(graph, nodeid, cnt, mark, cid);
+          int kept = n == graph->cache_cnt;
+          for(int k=0;k<n && kept;k++) kept = cache_kept(graph, cid[k]);
+          if(n > 0 && !kept && cache_keep(graph, cid, n) != VK_SUCCESS)
+          {
+            dt_log(s_log_perf, "cache: keeping %d outputs failed", n);
+            cache_unkeep(graph, 0);
+          }
+          else if(n > 0 && changed_cnt > 0)
+          {
+            memcpy(graph->cache_mod, changed, sizeof(int)*changed_cnt);
+            graph->cache_mod_cnt = changed_cnt;
+          }
+        }
+      }
+      QVKR(cache_apply(graph, nodeid, cnt)); // all nodes, before the cached run skips some
+      if(cache)
+      { // valid again once this run is submitted
+        graph->cache_valid = 0;
+        cache_store_params(graph, nodeid, cnt, cached ? mark : 0);
+        if(cached)
+        {
+          int num = 0;
+          for(int i=0;i<cnt;i++) if(mark[nodeid[i]]) nodeid[num++] = nodeid[i];
+          dt_log(s_log_perf, "cached: running %d/%d nodes", num, cnt);
+          cnt = num;
+        }
+      }
     }
     QVKR(dt_graph_run_nodes_record_cmd(graph, run, nodeid, cnt, module_flags));
   } // end scope, done with nodes
@@ -937,6 +986,7 @@ VkResult dt_graph_run(
     };
     if(run & s_graph_run_wait_done) // no timeout
       QVKR(vkWaitSemaphores(qvk.device, &wait_info, UINT64_MAX));
+    if(cache) graph->cache_valid = 1;
   }
   
   // download sink data from GPU to CPU
@@ -1045,6 +1095,8 @@ dt_graph_repurpose(dt_graph_t *g)
   dt_stringpool_reset(&g->debug_markers);
 #endif
   if(graph_wait_gpu(g, "graph_repurpose") != VK_SUCCESS) return VK_INCOMPLETE;
+  cache_cleanup(g);
+  g->cache_param_size = 0;
   graph_teardown_modules(g);
   // clear logical allocators
   for(int i=0;i<g->memory_cnt;i++)
