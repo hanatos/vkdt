@@ -45,7 +45,8 @@ main()
 
   // TODO: use textureGrad with analytic derivatives of our lens mapping!
   vec3 rgb;
-  if(params.ca == vec2(1.0))
+  if(any(lessThan(pp, vec2(0))) || any(greaterThanEqual(pp, vec2(1)))) rgb = vec3(0);
+  else if(params.ca == vec2(1.0))
     rgb = sample_catmull_rom(img_in, pp).rgb;
   else
     rgb = vec3(
