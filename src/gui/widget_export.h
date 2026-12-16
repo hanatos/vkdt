@@ -149,7 +149,7 @@ dt_export_init(
   w->colour_prim = dt_rc_get_int(&vkdt.rc, "gui/export/primaries", s_colour_primaries_srgb);
   w->colour_trc  = dt_rc_get_int(&vkdt.rc, "gui/export/trc", s_colour_trc_srgb);
   strncpy(w->basename,
-        dt_rc_get(&vkdt.rc, "gui/export/basename", "${home}/img_${seq}"),
+        dt_rc_get(&vkdt.rc, "gui/export/basename", "${fdir}/vkdt_${seq}"),
         sizeof(w->basename)-1);
   w->last_frame_only = 0;
 }

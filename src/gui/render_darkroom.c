@@ -1331,7 +1331,7 @@ darkroom_enter()
   vkdt.graph_dev.dspy = &vkdt.dspy;
   vkdt.graph_dev.dspy_acquire = &dt_graph_display_acquire_for_processing;
   vkdt.graph_dev.gui_attached = 1;
-  vkdt.graph_dev.cache_edits = dt_rc_get_int(&vkdt.rc, "gui/cache_edits", 0);
+  vkdt.graph_dev.cache_edits = dt_rc_get_int(&vkdt.rc, "gui/cache_edits", qvk.vendorID == s_qvk_vendorid_qualcomm ? 1 : 0); // adreno phones again
   vkdt.graph_dev.gui_colour[0] = vkdt.style.colour[NK_COLOR_DT_ACCENT].r/255.0f;
   vkdt.graph_dev.gui_colour[1] = vkdt.style.colour[NK_COLOR_DT_ACCENT].g/255.0f;
   vkdt.graph_dev.gui_colour[2] = vkdt.style.colour[NK_COLOR_DT_ACCENT].b/255.0f;
